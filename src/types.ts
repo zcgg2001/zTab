@@ -29,4 +29,5 @@ export interface Preferences {
   showNames: boolean;
   newTab: boolean;
   gap: number;
+  city: string;
 }

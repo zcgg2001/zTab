@@ -13,7 +13,15 @@ const extra = computed(() => props.items.slice(capacity.value - 1, capacity.valu
 <template>
   <div class="folder-preview" :class="`folder-${size}`">
     <div v-for="item in main" :key="item.id" class="folder-icon">
-      <img :src="item.src || '/favicon.svg'" :alt="item.name" draggable="false" />
+      <img
+        :src="item.src || '/favicon.svg'"
+        :alt="item.name"
+        width="60"
+        height="60"
+        loading="lazy"
+        decoding="async"
+        draggable="false"
+      />
     </div>
     <div v-if="overflow" class="folder-mini">
       <img
@@ -21,6 +29,10 @@ const extra = computed(() => props.items.slice(capacity.value - 1, capacity.valu
         :key="item.id"
         :src="item.src || '/favicon.svg'"
         :alt="item.name"
+        width="28"
+        height="28"
+        loading="lazy"
+        decoding="async"
         draggable="false"
       />
     </div>

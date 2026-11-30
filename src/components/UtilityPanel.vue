@@ -13,10 +13,20 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-vue-next';
-import { Solar } from 'lunar-typescript';
+import { lunarDayName, toLunar } from '../lunar';
 import { state, now, timerLabel, toggleTimer, resetTimer, notify, openLink } from '../state';
+import {
+  cityLabel,
+  cityWeather,
+  describeAir,
+  describeWeather,
+  forecast,
+  isStale,
+  liveFailed,
+  updatedLabel,
+  weather,
+} from '../live';
 import theme from '../data/theme.json';
-import weather from '../data/weather.json';
 import WeatherIcon from './WeatherIcon.vue';
 defineProps<{ kind: string }>();
 const todoInput = ref('');
@@ -60,10 +70,11 @@ const calendarDays = computed(() => {
   return [...Array(start).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
 });
 function lunarDay(day: number) {
-  return Solar.fromYmd(calendarDate.value.getFullYear(), calendarDate.value.getMonth() + 1, day)
-    .getLunar()
-    .getDayInChinese();
+  const date = toLunar(calendarDate.value.getFullYear(), calendarDate.value.getMonth() + 1, day);
+  return date ? lunarDayName(date.day) : '';
 }
+const air = computed(() => describeAir(cityWeather.value?.current.pm25));
+const cities = computed(() => weather.value?.cities || []);
 const amount = ref('');
 const uppercase = computed(() => {
   const text = amount.value.trim();
@@ -267,31 +278,56 @@ const aiSites = [
     <button class="secondary-button" @click="monthOffset = 0">回到今天</button>
   </div>
   <div v-else-if="kind === 'weather'" class="weather-panel">
-    <p class="muted">参考天气快照 · {{ weather.update_time }}</p>
-    <div class="weather-details">
-      <WeatherIcon type="fog" :size="72" /><strong>{{ weather.data[0].tem }}°</strong>
-      <div>
-        北京 · {{ weather.data[0].wea }}<br /><small
-          >湿度 {{ weather.data[0].humidity }} · 空气质量 {{ weather.data[0].air_level }}</small
+    <template v-if="cityWeather">
+      <div class="weather-toolbar">
+        <p class="muted">
+          更新于 {{ updatedLabel(weather?.updatedAt)
+          }}<span v-if="isStale(weather?.updatedAt)" class="stale-note"> · 数据较旧</span>
+        </p>
+        <label class="weather-city-select"
+          ><span class="sr-only">选择城市</span
+          ><select v-model="state.preferences.city" aria-label="选择城市">
+            <option v-for="city in cities" :key="city.id" :value="city.id">
+              {{ cityLabel(city) }}
+            </option>
+          </select></label
         >
       </div>
-    </div>
-    <p class="body-copy">{{ weather.data[0].air_tips }}</p>
-    <div class="forecast-detail">
-      <div v-for="day in weather.data.slice(0, 6)" :key="day.date">
-        <span>{{ day.week }}</span
-        ><WeatherIcon :type="day.wea.includes('云') ? 'cloud' : 'sun'" /><span
-          >{{ day.tem1 }}° / {{ day.tem2 }}°</span
+      <div class="weather-details">
+        <WeatherIcon :type="describeWeather(cityWeather.current.code).icon" :size="72" /><strong
+          >{{ Math.round(cityWeather.current.temp) }}°</strong
         >
+        <div>
+          {{ cityWeather.name }} · {{ describeWeather(cityWeather.current.code).text }}<br /><small
+            >湿度 {{ cityWeather.current.humidity }}%<template v-if="air">
+              · PM2.5 {{ cityWeather.current.pm25 }} · 空气{{ air.level }}</template
+            ></small
+          >
+        </div>
       </div>
-    </div>
-    <a
-      class="primary-button"
-      href="https://www.weather.com.cn/weather/101010100.shtml"
-      target="_blank"
-      rel="noopener noreferrer"
-      >查看实时天气 <ExternalLink :size="15"
-    /></a>
+      <p v-if="air" class="body-copy">{{ air.tips }}</p>
+      <div class="forecast-detail">
+        <div v-for="day in forecast.slice(0, 6)" :key="day.date" :title="describeWeather(day.code).text">
+          <span>{{ day.label === '今天' || day.label === '明天' ? day.label : day.week }}</span
+          ><WeatherIcon :type="describeWeather(day.code).icon" /><span
+            >{{ day.max }}° / {{ day.min }}°</span
+          >
+        </div>
+      </div>
+      <a
+        class="primary-button"
+        :href="`https://www.weather.com.cn/weather/${cityWeather.id}.shtml`"
+        target="_blank"
+        rel="noopener noreferrer"
+        >查看中国天气网预报 <ExternalLink :size="15"
+      /></a>
+      <p class="hint">
+        天气数据：<a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer"
+          >Open-Meteo.com</a
+        >（CC BY 4.0），每小时更新。
+      </p>
+    </template>
+    <p v-else class="muted">{{ weather || liveFailed ? '暂时无法获取天气，请稍后再试。' : '正在加载天气…' }}</p>
   </div>
   <div v-else-if="kind === 'ai'" class="ai-panel">
     <p class="body-copy">写周报、写方案、做攻略、起名字。选择你喜欢的 AI 助手，开始一段对话。</p>

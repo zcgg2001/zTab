@@ -16,15 +16,18 @@ npm run dev
 访问终端显示的本地地址，默认是 `http://127.0.0.1:5173/`。
 
 ```bash
-npm run build    # TypeScript 检查与正式构建
-npm run preview  # 预览 dist 构建产物
+npm run build                      # TypeScript 检查与正式构建
+npm run preview                    # 预览 dist 构建产物
+node scripts/update-live-data.mjs  # 手动刷新热搜和天气数据
 ```
 
 `dist/` 可以部署到任意静态网站托管。没有数据库或服务器依赖。
 
 ## GitHub Pages
 
-站点地址：[https://ztab.505zc.me/](https://ztab.505zc.me/)。推送到 `main` 后，GitHub Actions 会自动安装依赖、构建并部署 `dist/`。
+站点地址：[https://ztab.505zc.me/](https://ztab.505zc.me/)。推送到 `main` 后，GitHub Actions 会自动安装依赖、构建并部署 `dist/`。工作流还会在每小时第 23 分钟定时运行：先抓取热搜和天气写入 `public/data/`，再构建部署。
+
+GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开仓库 60 天没有提交时，GitHub 会停用定时任务，需要在 Actions 页面重新启用。
 
 仓库的 Pages 发布源使用 **GitHub Actions**，自定义域名为 `ztab.505zc.me`，同时保存在 `public/CNAME`。Cloudflare DNS 配置 `CNAME ztab → zcgg2001.github.io`，代理状态使用 **仅 DNS**。证书签发后开启 Pages 的 **Enforce HTTPS**。
 
@@ -35,10 +38,13 @@ npm run preview  # 预览 dist 构建产物
 - 5 个分类，252 条公开网站书签、24 个组件/文件夹，以及 7 个底部快捷入口。
 - 原站的桌面网格尺寸与排列：60 px 图标、35 px 列间距、12 px 行间距，支持 1×1、1×2、2×2、2×4 卡片。
 - 秘塔 AI、百度、Google、必应、Google 学术、PubMed 搜索；输入时检索本地书签。
+- 百度、微博、哔哩哔哩、知乎、抖音、今日头条热榜（每个平台最多 50 条），以及 40 个城市的天气和 7 天预报，每小时更新；天气详情可以切换城市。
 - 文件夹展开，新增与编辑书签/文件夹/分类，回收站恢复，批量模式拖动排序，编辑窗前移/后移。
 - 待办新增/完成/删除、自动保存的记事本、可暂停的番茄钟、阳历和农历日历。
+- 同时打开多个标签页时，书签、待办、记事本、番茄钟和设置会自动同步。
 - 壁纸上传、预设背景、遮罩与模糊调节、简约模式、图标间距与快捷栏设置。
-- JSON 备份导出和导入；导入前确认替换，无效数据不会覆盖原有数据。
+- JSON 备份导出和导入；导出文件包含上传的壁纸，导入前确认替换，无效数据不会覆盖原有数据。
+- 支持安装为 PWA 应用。访问过一次后，断网时也能打开页面，并显示已缓存的图标和数据。
 - 图片格式转换、金额大写转换、电子木鱼、随机选餐；AI 卡片打开外部 AI 服务。
 - 手机端底部分类栏，避免原站侧栏遮住内容。桌面端保持参考布局。
 
@@ -46,27 +52,37 @@ npm run preview  # 预览 dist 构建产物
 
 ## 数据和边界
 
-当前版本是可独立运行的前端复刻。个人数据保存在当前浏览器的 `academic-navigation:v1` 键中。清除站点数据会清除个人修改，请通过「数据管理」导出备份。
+当前版本是可独立运行的前端复刻。书签、待办、笔记和设置保存在当前浏览器 localStorage 的 `academic-navigation:v1` 键中，上传的壁纸保存在 IndexedDB 的 `ztab` 数据库中。清除站点数据会清除这些修改，请通过「数据管理」导出备份。旧版本导出的备份可以直接导入，其中的图片路径会自动改为 WebP。
 
-天气和热搜使用 **2026-11-26 的公开参考快照**，不是实时接口；天气详情和热搜链接可以打开实时来源。知乎当次未返回榜单，提供原始热榜入口。时钟与日历实时计算。未接入原站账号系统、云同步、管理后台或 AI 代理服务。
+热搜和天气由 GitHub Actions 每小时生成静态 JSON。页面每 30 分钟重新读取一次，标签页在后台超过 30 分钟后切回时也会立即读取。热搜来自各平台公开网页使用的接口，不是官方开放 API；某个平台抓取失败时，保留它上一次成功的数据，超过 12 小时未更新时卡片会注明更新时间。天气来自 [Open-Meteo](https://open-meteo.com/) 的模型预报，天气详情可以打开中国天气网对应城市的页面。
+
+时钟与日历在浏览器中实时计算。农历使用预先生成的 1900–2100 年数据表。未接入原站账号系统、云同步、管理后台或 AI 代理服务。
 
 原站的备案号、联系方式、统计脚本和第三方浏览器扩展悬浮按钮不属于本项目。桌面首屏主要布局与原站一致，弹窗使用重新实现的交互，移动端修正了遮挡问题，因此不宣称整个网站的全部行为完全相同。
 
 ## 修改位置
 
-| 文件                                  | 用途                               |
-| ------------------------------------- | ---------------------------------- |
-| `src/App.vue`                         | 页面布局、搜索、分类、书签编辑     |
-| `src/style.css`                       | 样式、卡片尺寸、响应式断点         |
-| `src/state.ts`                        | 状态、存储、导入校验、回收站、计时 |
-| `src/components/NavTile.vue`          | 书签、文件夹、组件卡片容器         |
-| `src/components/WidgetCard.vue`       | 首页各个小组件                     |
-| `src/components/UtilityPanel.vue`     | 待办、记事本、计时与工具弹窗       |
-| `src/components/SettingsPanel.vue`    | 外观、数据管理、项目说明           |
-| `src/data/navigation.json`            | 默认分类、书签和 Dock 数据         |
-| `src/data/theme.json`                 | 壁纸、Logo 和组件图片路径          |
-| `src/data/feeds.json`、`weather.json` | 热搜和天气快照                     |
-| `public/assets/reference/`            | 本地图标及壁纸                     |
+| 文件                               | 用途                                             |
+| ---------------------------------- | ------------------------------------------------ |
+| `src/App.vue`                      | 页面布局、搜索、分类、书签编辑                   |
+| `src/style.css`                    | 样式、卡片尺寸、响应式断点                       |
+| `src/state.ts`                     | 状态、存储、多标签页同步、导入校验、回收站、计时 |
+| `src/live.ts`                      | 读取热搜和天气数据、天气描述                     |
+| `src/lunar.ts`                     | 农历换算                                         |
+| `src/lunarData.ts`                 | 1900–2100 年农历数据表（脚本生成）               |
+| `src/wallpaperStore.ts`            | 上传壁纸的 IndexedDB 存储                        |
+| `src/components/NavTile.vue`       | 书签、文件夹、组件卡片容器                       |
+| `src/components/WidgetCard.vue`    | 首页各个小组件                                   |
+| `src/components/UtilityPanel.vue`  | 待办、记事本、计时、天气与工具弹窗               |
+| `src/components/SettingsPanel.vue` | 外观、数据管理、项目说明                         |
+| `src/data/navigation.json`         | 默认分类、书签和 Dock 数据                       |
+| `src/data/theme.json`              | 壁纸、Logo 和组件图片路径                        |
+| `public/data/`                     | 热搜和天气数据（脚本生成）                       |
+| `public/assets/reference/`         | 本地图标及壁纸（WebP 和 SVG）                    |
+| `vite.config.ts`                   | 构建分包、PWA 清单与缓存规则                     |
+| `scripts/update-live-data.mjs`     | 抓取热搜和天气                                   |
+| `scripts/generate-lunar.mjs`       | 升级 lunar-typescript 后重新生成农历数据表       |
+| `scripts/optimize-images.py`       | 新增图片后转为 WebP 并更新引用（需要 Pillow）    |
 
 如果已在浏览器中保存个人数据，修改默认 JSON 不会覆盖这些数据；使用新的浏览器环境查看新的默认值，或先导出备份再清除本项目的存储键。
 

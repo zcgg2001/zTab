@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue';
-import { Solar } from 'lunar-typescript';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   Search,
   ChevronDown,
@@ -32,7 +31,11 @@ import {
   safeUrl,
   removeBookmark,
   restoreBookmark,
+  lunarToday,
+  isStoredWallpaper,
 } from './state';
+import { cityWeather, feeds, startLiveData } from './live';
+import { loadWallpaper } from './wallpaperStore';
 import type { Bookmark } from './types';
 import theme from './data/theme.json';
 import NavTile from './components/NavTile.vue';
@@ -40,7 +43,11 @@ import Modal from './components/Modal.vue';
 const SettingsPanel = defineAsyncComponent(() => import('./components/SettingsPanel.vue'));
 const UtilityPanel = defineAsyncComponent(() => import('./components/UtilityPanel.vue'));
 
-const activeGroup = ref(groups.value[0].id);
+const activeGroup = ref(groups.value[0]?.id ?? '');
+// Another tab or an imported backup can remove the current category.
+watch(groups, (list) => {
+  if (!list.some((x) => x.id === activeGroup.value)) activeGroup.value = list[0]?.id ?? '';
+});
 const editing = ref(false);
 const zen = ref(false);
 const modal = ref('');
@@ -93,12 +100,8 @@ const clock = computed(() =>
     ...(state.preferences.showSeconds ? { second: '2-digit' } : {}),
   }),
 );
-const lunar = computed(() => Solar.fromDate(now.value).getLunar());
 const dateLabel = computed(() => `${now.value.getMonth() + 1}月${now.value.getDate()}日`);
 const weekday = computed(() => `星期${'日一二三四五六'[now.value.getDay()]}`);
-const lunarLabel = computed(
-  () => `${lunar.value.getMonthInChinese()}月${lunar.value.getDayInChinese()}`,
-);
 const visibleItems = computed(() =>
   state.links
     .filter((x) => x.pageGroup === activeGroup.value && !x.pid && x.type !== 'pageGroup')
@@ -125,11 +128,31 @@ const gradients: Record<string, string> = {
   dusk: 'linear-gradient(145deg,#847da4,#d6a6a0 55%,#efd2b1)',
   forest: 'linear-gradient(135deg,#346967,#8eaa8f 55%,#cfcead)',
 };
+// Uploaded wallpapers live in IndexedDB; preferences only keep a marker such as idb:wallpaper:<time>.
+const wallpaperUrl = ref('');
+let wallpaperObjectUrl = '';
+watch(
+  () => state.preferences.background,
+  async (background) => {
+    let url = background;
+    if (isStoredWallpaper(background)) {
+      const blob = await loadWallpaper().catch(() => null);
+      if (state.preferences.background !== background) return;
+      url = blob ? URL.createObjectURL(blob) : theme.wallpaper!;
+    }
+    if (wallpaperObjectUrl) URL.revokeObjectURL(wallpaperObjectUrl);
+    wallpaperObjectUrl = url.startsWith('blob:') ? url : '';
+    wallpaperUrl.value = url;
+  },
+  { immediate: true },
+);
 const backgroundStyle = computed(() => ({
   backgroundImage:
-    gradients[state.preferences.background] || `url("${state.preferences.background}")`,
+    gradients[state.preferences.background] ||
+    (wallpaperUrl.value ? `url("${wallpaperUrl.value}")` : 'none'),
   filter: `blur(${state.preferences.blur}px)`,
 }));
+const searchHint = computed(() => feeds.value?.hint || '搜索网页或书签');
 const cssVars = computed(() => ({ '--grid-gap': `${state.preferences.gap}px` }));
 const modalTitle = computed(
   () =>
@@ -143,13 +166,13 @@ const modalTitle = computed(
       noteApp: '记事本',
       pomodoro: '番茄钟',
       calendar: '日历',
-      weather: '北京天气',
+      weather: `${cityWeather.value?.name || ''}天气`,
       ai: 'AI 助手',
       food: '今天吃什么',
       muyu: '电子木鱼',
       imageConversion: '图片格式转换',
       amountConversion: '金额换算',
-    })[modal.value] || '学术生活导航',
+    })[modal.value] || 'ZTab',
 );
 
 function switchGroup(id: string) {
@@ -316,7 +339,7 @@ const categoryIcon = ref('');
 function addCategory(item?: Bookmark) {
   selected.value = item || null;
   categoryName.value = item?.name || '';
-  categoryIcon.value = item?.src || groups.value[0].src || '';
+  categoryIcon.value = item?.src || groups.value[0]?.src || '';
   modal.value = 'category';
 }
 function saveCategory() {
@@ -391,16 +414,20 @@ function clickAway() {
   context.value = null;
   engineMenu.value = false;
 }
+let stopLiveData: (() => void) | undefined;
 onMounted(() => {
   window.addEventListener('keydown', keydown);
   window.addEventListener('click', clickAway);
+  stopLiveData = startLiveData();
 });
 onUnmounted(() => {
   window.removeEventListener('keydown', keydown);
   window.removeEventListener('click', clickAway);
+  stopLiveData?.();
+  if (wallpaperObjectUrl) URL.revokeObjectURL(wallpaperObjectUrl);
 });
 function imported() {
-  switchGroup(groups.value[0].id);
+  if (groups.value[0]) switchGroup(groups.value[0].id);
 }
 </script>
 
@@ -417,7 +444,11 @@ function imported() {
       :style="{ background: `rgba(0,0,0,${state.preferences.dim})` }"
     ></div>
     <aside class="sidebar" aria-label="分类导航">
-      <button class="brand" aria-label="ZTab，回到首页" @click="switchGroup(groups[0].id)">
+      <button
+        class="brand"
+        aria-label="ZTab，回到首页"
+        @click="groups[0] && switchGroup(groups[0].id)"
+      >
         <img :src="theme.logo!" alt="ZTab" />
       </button>
       <nav class="group-navigation">
@@ -465,15 +496,15 @@ function imported() {
       </button>
     </div>
     <main id="main-content">
-      <h1 class="sr-only">学术生活导航</h1>
+      <h1 class="sr-only">ZTab</h1>
       <header class="hero">
         <button class="clock" aria-label="查看日历" @click="modal = 'calendar'">
           <span class="clock-time">{{ clock }}</span
           ><span class="clock-date"
             ><span>{{ dateLabel }}</span
             ><span>{{ weekday }}</span
-            ><span>{{ lunarLabel }}</span
-            ><span>{{ lunar.getDayInGanZhi() }}</span></span
+            ><span v-if="lunarToday.label">{{ lunarToday.label }}</span
+            ><span>{{ lunarToday.ganZhi }}</span></span
           >
         </button>
         <div class="search-area" @click.stop>
@@ -497,7 +528,7 @@ function imported() {
               ref="searchInput"
               v-model="query"
               aria-label="搜索网页或书签"
-              placeholder="多方回应患者诊所内倒地离世"
+              :placeholder="searchHint"
               autocomplete="off"
               @focus="
                 searchFocused = true;
@@ -613,7 +644,7 @@ function imported() {
       </button>
     </nav>
     <footer class="site-footer">
-      <button @click="openSettings('about')">学术生活导航</button>
+      <button @click="openSettings('about')">ZTab</button>
     </footer>
     <Transition name="toast"
       ><div v-if="toast && !modal" class="toast-message" role="status">

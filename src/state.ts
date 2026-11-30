@@ -1,9 +1,11 @@
 import { computed, reactive, ref, watch } from 'vue';
-import navigation from './data/navigation.json';
 import theme from './data/theme.json';
+import { dayGanZhi, lunarLabel } from './lunar';
 import type { Bookmark, Preferences, Todo } from './types';
+import { loadWallpaper, saveWallpaper } from './wallpaperStore';
 
 const STORAGE_KEY = 'academic-navigation:v1';
+export const DEFAULT_CITY = '101010100';
 export const toast = ref('');
 let toastTimer: ReturnType<typeof setTimeout>;
 export function notify(message: string) {
@@ -23,10 +25,11 @@ export const defaultPreferences: Preferences = {
   showNames: true,
   newTab: true,
   gap: 35,
+  city: DEFAULT_CITY,
 };
 export const state = reactive({
-  links: structuredClone(navigation.links) as Bookmark[],
-  dock: structuredClone(navigation.dock) as Bookmark[],
+  links: [] as Bookmark[],
+  dock: [] as Bookmark[],
   trash: [] as Bookmark[],
   todos: [] as Todo[],
   note: '',
@@ -72,8 +75,25 @@ function validateBookmarks(value: unknown): value is Bookmark[] {
     new Set(value.map((x) => x.id)).size === value.length
   );
 }
+const WALLPAPER_MARKER = /^idb:wallpaper:\d+$/;
+const LEGACY_IMAGE = /^(\/assets\/reference\/[0-9a-f]{16})\.(?:png|jpe?g|ico)$/;
+// Older versions stored PNG/JPEG/ICO paths. The files now use the same name with .webp.
+function migrateImages(data: { [key: string]: unknown }) {
+  for (const list of [data.links, data.dock, data.trash]) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (item && typeof item.src === 'string')
+        item.src = item.src.replace(LEGACY_IMAGE, '$1.webp');
+    }
+  }
+  const p = data.preferences as { background?: unknown } | undefined;
+  if (p && typeof p.background === 'string')
+    p.background = p.background.replace(LEGACY_IMAGE, '$1.webp');
+}
 export function importBackup(raw: string) {
   const data = JSON.parse(raw);
+  if (!data || typeof data !== 'object') throw new Error('请选择本导航导出的有效 JSON 备份文件');
+  migrateImages(data);
   if (data.version !== 1 || !validateBookmarks(data.links) || !validateBookmarks(data.dock)) {
     throw new Error('请选择本导航导出的有效 JSON 备份文件');
   }
@@ -89,7 +109,11 @@ export function importBackup(raw: string) {
   }
   const p = data.preferences || {};
   const preferences = { ...defaultPreferences };
-  if (validImage(p.background) || ['ocean', 'dusk', 'forest'].includes(p.background))
+  if (
+    validImage(p.background) ||
+    (typeof p.background === 'string' && WALLPAPER_MARKER.test(p.background)) ||
+    ['ocean', 'dusk', 'forest'].includes(p.background)
+  )
     preferences.background = p.background;
   for (const key of ['showSeconds', 'showDock', 'showNames', 'newTab'] as const) {
     if (typeof p[key] === 'boolean') preferences[key] = p[key];
@@ -101,6 +125,7 @@ export function importBackup(raw: string) {
   ] as const) {
     if (typeof p[key] === 'number') preferences[key] = Math.min(max, Math.max(min, p[key]));
   }
+  if (typeof p.city === 'string' && /^\d{9}$/.test(p.city)) preferences.city = p.city;
   const timer = data.timer || { duration: 25, remaining: 1500, endAt: 0, count: 0 };
   if (
     !Number.isFinite(timer.duration) ||
@@ -133,39 +158,119 @@ export function importBackup(raw: string) {
     state.engine = data.engine;
 }
 
-try {
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if (saved) {
-    importBackup(saved);
+function serialize() {
+  return JSON.stringify({ version: 1, ...state });
+}
+function blobToDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+/** Backup file contents. An uploaded wallpaper is embedded so the file works on other devices. */
+export async function exportJson() {
+  const data = JSON.parse(serialize());
+  if (WALLPAPER_MARKER.test(data.preferences.background)) {
+    const blob = await loadWallpaper().catch(() => null);
+    data.preferences.background = blob ? await blobToDataUrl(blob) : defaultPreferences.background;
   }
-} catch {
-  notify('未能读取上次的数据，已载入默认导航');
+  return JSON.stringify(data, null, 2);
+}
+export function isStoredWallpaper(background: string) {
+  return WALLPAPER_MARKER.test(background);
+}
+export async function setCustomWallpaper(blob: Blob) {
+  try {
+    await saveWallpaper(blob);
+    state.preferences.background = `idb:wallpaper:${Date.now()}`;
+  } catch {
+    state.preferences.background = await blobToDataUrl(blob);
+  }
+}
+/** Moves a wallpaper saved as a data URL by older versions or backups into IndexedDB. */
+export async function moveWallpaperToIndexedDb() {
+  const background = state.preferences.background;
+  if (!background.startsWith('data:image/')) return;
+  try {
+    const blob = await (await fetch(background)).blob();
+    await saveWallpaper(blob);
+    if (state.preferences.background === background)
+      state.preferences.background = `idb:wallpaper:${Date.now()}`;
+  } catch {
+    // Keep the data URL when IndexedDB is unavailable, for example in some private windows.
+  }
 }
 
-export function backupJson() {
-  return JSON.stringify({ version: 1, ...state }, null, 2);
-}
-let storageTimer: ReturnType<typeof setTimeout>;
+let storageTimer: ReturnType<typeof setTimeout> | undefined;
 let storageDirty = false;
+let lastWritten: string | null = null;
 function flushStorage() {
+  clearTimeout(storageTimer);
   if (!storageDirty) return;
+  const json = serialize();
+  if (json === lastWritten) {
+    storageDirty = false;
+    return;
+  }
   try {
-    localStorage.setItem(STORAGE_KEY, backupJson());
+    localStorage.setItem(STORAGE_KEY, json);
+    lastWritten = json;
     storageDirty = false;
   } catch {
     notify('浏览器存储空间不足，请导出备份后清理空间');
   }
 }
-const stopPersistence = watch(
-  state,
-  () => {
-    storageDirty = true;
+function flushWhenHidden() {
+  if (document.visibilityState === 'hidden') flushStorage();
+}
+// Another tab saved its state. Load it so the tabs do not overwrite each other.
+function syncFromOtherTab(event: StorageEvent) {
+  if (event.storageArea !== localStorage || event.key !== STORAGE_KEY || !event.newValue) return;
+  if (event.newValue === lastWritten) return;
+  try {
+    importBackup(event.newValue);
+    lastWritten = event.newValue;
+    storageDirty = false;
     clearTimeout(storageTimer);
-    storageTimer = setTimeout(flushStorage, 200);
-  },
-  { deep: true },
-);
-window.addEventListener('pagehide', flushStorage);
+  } catch {
+    // Keep the current state when the other tab wrote data this version cannot read.
+  }
+}
+let stopPersistence: (() => void) | undefined;
+/** Loads saved data, or the default navigation for a new visitor, then starts saving changes. */
+export async function initState() {
+  let restored = false;
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      importBackup(saved);
+      lastWritten = saved;
+      restored = true;
+    }
+  } catch {
+    notify('未能读取上次的数据，已载入默认导航');
+  }
+  if (!restored) {
+    const { default: navigation } = await import('./data/navigation.json');
+    state.links = structuredClone(navigation.links) as Bookmark[];
+    state.dock = structuredClone(navigation.dock) as Bookmark[];
+  }
+  stopPersistence = watch(
+    state,
+    () => {
+      storageDirty = true;
+      clearTimeout(storageTimer);
+      storageTimer = setTimeout(flushStorage, 200);
+    },
+    { deep: true },
+  );
+  window.addEventListener('storage', syncFromOtherTab);
+  window.addEventListener('pagehide', flushStorage);
+  document.addEventListener('visibilitychange', flushWhenHidden);
+  void moveWallpaperToIndexedDb();
+}
 
 export const groups = computed(() =>
   state.links.filter((x) => x.type === 'pageGroup').sort((a, b) => a.sort - b.sort),
@@ -217,37 +322,57 @@ export function openLink(url: string) {
 }
 
 export const now = ref(new Date());
+// Changes once a day, so date labels are not recalculated on every clock tick.
+export const todayKey = computed(() => {
+  const d = now.value;
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+});
+export const lunarToday = computed(() => {
+  const key = todayKey.value;
+  const [y, m, d] = [Math.floor(key / 10000), Math.floor(key / 100) % 100, key % 100];
+  return { label: lunarLabel(y, m, d), ganZhi: dayGanZhi(y, m, d) };
+});
+// The running timer is derived from endAt, so the clock tick does not change saved state.
+export const timerRemaining = computed(() =>
+  state.timer.endAt
+    ? Math.max(0, Math.ceil((state.timer.endAt - now.value.getTime()) / 1000))
+    : state.timer.remaining,
+);
+function completeTimer() {
+  state.timer.endAt = 0;
+  state.timer.remaining = state.timer.duration * 60;
+  state.timer.count++;
+  notify('完成一个番茄钟，休息一下吧！');
+}
 const clockInterval = setInterval(() => {
   now.value = new Date();
-  if (state.timer.endAt) {
-    state.timer.remaining = Math.max(0, Math.ceil((state.timer.endAt - Date.now()) / 1000));
-    if (!state.timer.remaining) {
-      state.timer.endAt = 0;
-      state.timer.count++;
-      notify('完成一个番茄钟，休息一下吧！');
-    }
-  }
+  if (state.timer.endAt && state.timer.endAt <= now.value.getTime()) completeTimer();
 }, 1000);
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     flushStorage();
-    stopPersistence();
-    clearTimeout(storageTimer);
+    stopPersistence?.();
     clearInterval(clockInterval);
+    window.removeEventListener('storage', syncFromOtherTab);
     window.removeEventListener('pagehide', flushStorage);
+    document.removeEventListener('visibilitychange', flushWhenHidden);
   });
 }
 export const timerLabel = computed(
   () =>
-    `${Math.floor(state.timer.remaining / 60)
+    `${Math.floor(timerRemaining.value / 60)
       .toString()
-      .padStart(2, '0')}:${(state.timer.remaining % 60).toString().padStart(2, '0')}`,
+      .padStart(2, '0')}:${(timerRemaining.value % 60).toString().padStart(2, '0')}`,
 );
 export function toggleTimer() {
-  if (state.timer.endAt) state.timer.endAt = 0;
-  else {
+  now.value = new Date();
+  if (state.timer.endAt) {
+    if (state.timer.endAt <= now.value.getTime()) return completeTimer();
+    state.timer.remaining = timerRemaining.value;
+    state.timer.endAt = 0;
+  } else {
     if (!state.timer.remaining) state.timer.remaining = state.timer.duration * 60;
-    state.timer.endAt = Date.now() + state.timer.remaining * 1000;
+    state.timer.endAt = now.value.getTime() + state.timer.remaining * 1000;
   }
 }
 export function resetTimer() {

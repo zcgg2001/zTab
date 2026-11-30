@@ -9,34 +9,35 @@ import {
   Image,
   ArrowLeftRight,
 } from 'lucide-vue-next';
-import { Solar } from 'lunar-typescript';
 import theme from '../data/theme.json';
-import feeds from '../data/feeds.json';
-import weather from '../data/weather.json';
-import { now, state, timerLabel } from '../state';
+import { lunarToday, now, state, timerLabel } from '../state';
+import {
+  cityLabel,
+  cityWeather,
+  describeWeather,
+  feeds,
+  forecast,
+  isStale,
+  liveFailed,
+  updatedLabel,
+  weather,
+} from '../live';
 import WeatherIcon from './WeatherIcon.vue';
 import type { Bookmark } from '../types';
-const props = defineProps<{ item: Bookmark }>();
+defineProps<{ item: Bookmark }>();
 const emit = defineEmits<{ activate: [] }>();
 const channel = ref('baidu');
 const channels = [
-  { id: 'baidu', name: '百度' },
-  { id: 'weibo', name: '微博' },
-  { id: 'bilibili', name: '哔站' },
-  { id: 'zhihu', name: '知乎' },
-  { id: 'douyin', name: '抖音' },
-  { id: 'toutiao', name: '头条' },
+  { id: 'baidu', name: '百度', url: 'https://top.baidu.com/board?tab=realtime' },
+  { id: 'weibo', name: '微博', url: 'https://s.weibo.com/top/summary' },
+  { id: 'bilibili', name: '哔站', url: 'https://www.bilibili.com/v/popular/rank/all' },
+  { id: 'zhihu', name: '知乎', url: 'https://www.zhihu.com/hot' },
+  { id: 'douyin', name: '抖音', url: 'https://www.douyin.com/hot' },
+  { id: 'toutiao', name: '头条', url: 'https://www.toutiao.com/' },
 ];
-const headlines = computed(
-  () =>
-    (feeds.channels as Record<string, { title: string; url: string; hot?: string | number }[]>)[
-      channel.value
-    ] || [],
-);
-const lunar = computed(() => Solar.fromDate(now.value).getLunar());
-const lunarLabel = computed(
-  () => `${lunar.value.getMonthInChinese()}月${lunar.value.getDayInChinese()}`,
-);
+const current = computed(() => channels.find((x) => x.id === channel.value)!);
+const channelData = computed(() => feeds.value?.channels[channel.value]);
+const headlines = computed(() => channelData.value?.items || []);
 const dayOfYear = computed(() =>
   Math.floor(
     (Date.UTC(now.value.getFullYear(), now.value.getMonth(), now.value.getDate()) -
@@ -44,10 +45,15 @@ const dayOfYear = computed(() =>
       86400000,
   ),
 );
-const forecasts = computed(() => weather.data.slice(1, 6));
+const today = computed(() => forecast.value[0]);
+const nextDays = computed(() => forecast.value.slice(1, 6));
+const weatherTitle = computed(() => {
+  const updated = updatedLabel(weather.value?.updatedAt);
+  if (!updated) return '点击查看天气详情';
+  return `天气更新于 ${updated}${isStale(weather.value?.updatedAt) ? '（数据较旧）' : ''}，点击查看详情`;
+});
 const todos = computed(() => state.todos.filter((x) => !x.done).slice(0, 3));
-const hot = (value: string | number | undefined) =>
-  Number.isFinite(Number(value)) ? `${(Number(value) / 10000).toFixed(1)}万` : String(value || '');
+const hot = (value: number | undefined) => (value ? `${(value / 10000).toFixed(1)}万` : '');
 </script>
 
 <template>
@@ -62,14 +68,21 @@ const hot = (value: string | number | undefined) =>
         :key="c.id"
         :aria-pressed="channel === c.id"
         :class="{ selected: channel === c.id }"
-        :title="`${c.name} · ${feeds.capturedAt} 热搜快照`"
+        :title="
+          feeds?.channels[c.id]
+            ? `${c.name}热榜 · 更新于 ${updatedLabel(feeds.channels[c.id]!.updatedAt)}`
+            : `${c.name}热榜`
+        "
         @click="channel = c.id"
       >
         {{ c.name }}
       </button>
     </div>
     <ol v-if="headlines.length" class="hot-list">
-      <li v-for="(entry, index) in headlines" :key="index">
+      <li v-if="isStale(channelData?.updatedAt)" class="hot-stale">
+        榜单更新于 {{ updatedLabel(channelData?.updatedAt) }}
+      </li>
+      <li v-for="(entry, index) in headlines" :key="`${index}-${entry.url}`">
         <span class="hot-rank" :class="`rank-${index + 1}`">{{ index + 1 }}</span
         ><a :href="entry.url" target="_blank" rel="noopener noreferrer" :title="entry.title">{{
           entry.title
@@ -78,34 +91,39 @@ const hot = (value: string | number | undefined) =>
       </li>
     </ol>
     <div v-else class="hot-empty">
-      暂无榜单数据
-      <a href="https://www.zhihu.com/hot" target="_blank" rel="noopener noreferrer"
-        >查看知乎热榜 ↗</a
+      {{ feeds || liveFailed ? '暂无榜单数据' : '正在加载榜单…' }}
+      <a :href="current.url" target="_blank" rel="noopener noreferrer"
+        >查看{{ current.name }}热榜 ↗</a
       >
     </div>
   </div>
   <button
     v-else-if="item.name_en === 'weather'"
     class="widget weather-widget"
-    :title="`天气快照 · ${weather.update_time}，点击查看详情`"
+    :title="weatherTitle"
     @click="emit('activate')"
   >
-    <div class="weather-city">北京 · 北京 <LocateFixed :size="12" /></div>
-    <div class="weather-now">
-      <strong>{{ weather.data[0].tem }}°</strong>
-      <div class="weather-high">
-        <WeatherIcon type="fog" :size="32" /><span
-          >最高{{ weather.data[0].tem1 }}°C ～ 最低{{ weather.data[0].tem2 }}°C</span
-        >
+    <template v-if="cityWeather && today">
+      <div class="weather-city">{{ cityLabel(cityWeather) }} <LocateFixed :size="12" /></div>
+      <div class="weather-now">
+        <strong>{{ Math.round(cityWeather.current.temp) }}°</strong>
+        <div class="weather-high">
+          <WeatherIcon :type="describeWeather(cityWeather.current.code).icon" :size="32" /><span
+            >最高{{ today.max }}°C ～ 最低{{ today.min }}°C</span
+          >
+        </div>
       </div>
-    </div>
-    <div class="weather-forecast">
-      <div v-for="(day, i) in forecasts" :key="day.date">
-        <span>{{ i === 0 ? '明天' : day.week.replace('星期', '周') }}</span
-        ><WeatherIcon :type="i < 2 ? 'cloud' : 'sun'" :size="24" /><span
-          >{{ day.tem1 }}° {{ day.tem2 }}°</span
-        >
+      <div class="weather-forecast">
+        <div v-for="day in nextDays" :key="day.date">
+          <span>{{ day.label }}</span
+          ><WeatherIcon :type="describeWeather(day.code).icon" :size="24" /><span
+            >{{ day.max }}° {{ day.min }}°</span
+          >
+        </div>
       </div>
+    </template>
+    <div v-else class="weather-empty">
+      {{ weather || liveFailed ? '暂时无法获取天气' : '正在加载天气…' }}
     </div>
   </button>
   <button
@@ -173,7 +191,7 @@ const hot = (value: string | number | undefined) =>
         Math.ceil((dayOfYear + new Date(now.getFullYear(), 0, 1).getDay()) / 7)
       }}周</span
     >
-    <p>{{ lunarLabel }} 周{{ '日一二三四五六'[now.getDay()] }}</p>
+    <p>{{ lunarToday.label }} 周{{ '日一二三四五六'[now.getDay()] }}</p>
   </button>
   <button v-else-if="item.name_en === 'food'" class="widget food-widget" @click="emit('activate')">
     <b>今天吃什么？</b><span class="food-illustration">🍜</span><span class="food-start">开始</span>

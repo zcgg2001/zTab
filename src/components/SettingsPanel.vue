@@ -11,7 +11,15 @@ import {
   Database,
   Info,
 } from 'lucide-vue-next';
-import { state, backupJson, importBackup, notify, defaultPreferences } from '../state';
+import {
+  state,
+  exportJson,
+  importBackup,
+  notify,
+  defaultPreferences,
+  moveWallpaperToIndexedDb,
+  setCustomWallpaper,
+} from '../state';
 import theme from '../data/theme.json';
 const props = defineProps<{ initial?: string }>();
 const tab = ref(props.initial || 'general');
@@ -22,14 +30,18 @@ const tabs = [
   { id: 'data', name: '数据管理', icon: Database },
   { id: 'about', name: '关于导航', icon: Info },
 ];
-function exportData() {
-  const url = URL.createObjectURL(new Blob([backupJson()], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `学术生活导航-${new Date().toLocaleDateString('sv-SE')}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  notify('备份已导出');
+async function exportData() {
+  try {
+    const url = URL.createObjectURL(new Blob([await exportJson()], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ZTab-${new Date().toLocaleDateString('sv-SE')}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify('备份已导出');
+  } catch {
+    notify('导出失败，请稍后再试');
+  }
 }
 const pendingImport = ref('');
 const importName = ref('');
@@ -51,6 +63,7 @@ function confirmImport() {
     pendingImport.value = '';
     emit('imported');
     notify('已恢复备份');
+    void moveWallpaperToIndexedDb();
   } catch (error) {
     notify(error instanceof Error ? error.message : '导入失败');
   }
@@ -62,6 +75,7 @@ async function uploadWallpaper(event: Event) {
     notify('请选择 JPG、PNG、WebP 或 GIF 图片');
     return;
   }
+  const input = event.target as HTMLInputElement;
   const url = URL.createObjectURL(file);
   try {
     const image = new window.Image();
@@ -69,15 +83,20 @@ async function uploadWallpaper(event: Event) {
     await image.decode();
     const scale = Math.min(1, 2560 / image.width, 1600 / image.height);
     const canvas = document.createElement('canvas');
-    canvas.width = image.width * scale;
-    canvas.height = image.height * scale;
+    canvas.width = Math.round(image.width * scale);
+    canvas.height = Math.round(image.height * scale);
     canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
-    state.preferences.background = canvas.toDataURL('image/jpeg', 0.85);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', 0.85),
+    );
+    if (!blob) throw new Error('canvas export failed');
+    await setCustomWallpaper(blob);
     notify('壁纸已更新');
   } catch {
     notify('图片读取失败，请换一张试试');
   } finally {
     URL.revokeObjectURL(url);
+    input.value = '';
   }
 }
 </script>
@@ -147,7 +166,7 @@ async function uploadWallpaper(event: Event) {
     <button
       class="secondary-button"
       @click="
-        state.preferences = { ...defaultPreferences };
+        state.preferences = { ...defaultPreferences, city: state.preferences.city };
         notify('已恢复默认外观');
       "
     >
@@ -184,7 +203,7 @@ async function uploadWallpaper(event: Event) {
   </section>
   <section v-if="tab === 'about'" class="settings-section about-section">
     <div class="about-logo"><img :src="theme.logo!" alt="ZTab" /></div>
-    <h3>学术生活导航</h3>
+    <h3>ZTab</h3>
     <p class="body-copy">把常用的网站、实用的工具与片刻的灵感，安放在一个舒适的首页。</p>
     <a
       href="https://github.com/tsxcw/mtab"
@@ -199,6 +218,10 @@ async function uploadWallpaper(event: Event) {
       class="source-link"
       >查看原始参考站 <ExternalLink :size="15"
     /></a>
-    <p class="hint">天气与热搜为 2026-11-26 的参考快照。时钟、日历和你的个人数据会实时更新。</p>
+    <p class="hint">
+      热搜与天气每小时自动更新，天气数据来自
+      <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a
+      >。时钟、日历和你的个人数据在本机实时更新。
+    </p>
   </section>
 </template>

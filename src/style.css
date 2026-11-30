@@ -2087,3 +2087,37 @@ button.widget:active {
     scroll-behavior: auto !important;
   }
 }
+.hot-list li.hot-stale {
+  height: auto;
+  padding: 0 0 4px;
+  font-size: 11px;
+  color: #aab2c2;
+}
+.weather-empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: 13px;
+  color: #5c6470;
+}
+.weather-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.weather-toolbar .muted {
+  margin: 0;
+}
+.weather-toolbar .stale-note {
+  color: #e08a3c;
+}
+.weather-city-select select {
+  width: auto;
+  min-width: 130px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.weather-panel .hint a {
+  color: #4d8ef7;
+}

@@ -67,6 +67,10 @@ function drop(event: DragEvent) {
         <img
           :src="item.src || '/favicon.svg'"
           alt=""
+          width="60"
+          height="60"
+          loading="lazy"
+          decoding="async"
           :style="{ background: item.bgColor || 'transparent' }"
           draggable="false"
           @error="($event.target as HTMLImageElement).src = '/favicon.svg'"
