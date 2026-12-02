@@ -548,6 +548,61 @@ p {
   overflow: hidden;
   text-align: left;
 }
+.intranet-card {
+  grid-column: span 2;
+  grid-row: span 2;
+  height: 177px;
+}
+.intranet-card .tile-surface {
+  height: 100%;
+}
+.intranet-widget {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 13px 14px;
+  color: #243b59;
+  background: linear-gradient(145deg, #f8fbff, #e6f0fc);
+  border: 1px solid #dce8f5;
+}
+.intranet-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.intranet-card-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: #4778b8;
+  background: #d9e9fb;
+}
+.intranet-card-heading strong {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.intranet-widget p {
+  margin: 8px 0;
+  color: #465e7b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.intranet-card-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  color: #385c87;
+  border-top: 1px solid #d3e1f0;
+  font-size: 11px;
+  line-height: 16px;
+}
 button.widget {
   transition:
     filter 0.2s,

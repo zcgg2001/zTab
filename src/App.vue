@@ -39,11 +39,13 @@ import { loadWallpaper } from './wallpaperStore';
 import type { Bookmark } from './types';
 import theme from './data/theme.json';
 import NavTile from './components/NavTile.vue';
+import IntranetCard from './components/IntranetCard.vue';
 import Modal from './components/Modal.vue';
 const SettingsPanel = defineAsyncComponent(() => import('./components/SettingsPanel.vue'));
 const UtilityPanel = defineAsyncComponent(() => import('./components/UtilityPanel.vue'));
 
 const activeGroup = ref(groups.value[0]?.id ?? '');
+const intranetGroupId = 'FE325EEB-09E3-4457-B7C2-052BD7A4A75B';
 // Another tab or an imported backup can remove the current category.
 watch(groups, (list) => {
   if (!list.some((x) => x.id === activeGroup.value)) activeGroup.value = list[0]?.id ?? '';
@@ -106,6 +108,9 @@ const visibleItems = computed(() =>
   state.links
     .filter((x) => x.pageGroup === activeGroup.value && !x.pid && x.type !== 'pageGroup')
     .sort((a, b) => a.sort - b.sort),
+);
+const intranetServiceCount = computed(
+  () => visibleItems.value.filter((item) => item.type === 'icon' && safeUrl(item.url || '')).length,
 );
 const folderItems = computed(() => (selected.value ? childrenOf(selected.value.id) : []));
 const suggestions = computed(() => {
@@ -596,6 +601,10 @@ function imported() {
         @contextmenu.self.prevent="showContext"
       >
         <div :key="activeGroup" class="bookmark-grid" @contextmenu.self.prevent="showContext">
+          <IntranetCard
+            v-if="activeGroup === intranetGroupId"
+            :service-count="intranetServiceCount"
+          />
           <NavTile
             v-for="item in visibleItems"
             :key="item.id"
