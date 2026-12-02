@@ -5,12 +5,21 @@ import type { Bookmark, Preferences, Todo } from './types';
 import { loadWallpaper, saveWallpaper } from './wallpaperStore';
 
 const STORAGE_KEY = 'academic-navigation:v1';
-const INTRANET_CATEGORY_MIGRATION_KEY = `${STORAGE_KEY}:intranet-category-v3`;
+const INTRANET_BASE_CATEGORY_MIGRATION_KEY = `${STORAGE_KEY}:intranet-category-v3`;
+const INTRANET_CATEGORY_MIGRATION_KEY = `${STORAGE_KEY}:intranet-category-v4`;
 const INTRANET_GROUP_ID = 'FE325EEB-09E3-4457-B7C2-052BD7A4A75B';
 const INTRANET_BOOKMARK_IDS = new Set([
   'C7BAC1FA-BE5B-41FA-AC99-638788B58844',
   'A0D93CF0-6A9F-4F7F-BCBC-1E63C1A26220',
   '2A84C397-101F-46D6-BF36-40CC6EF65CE2',
+  '800C2E25-261D-4184-9AF3-24B1FD01FE21',
+  '4AB18DC2-E822-47F1-83E2-B806F829A4F0',
+  '7E392C3B-E693-4207-9EAA-739C06FE6BA9',
+]);
+const NEW_INTRANET_BOOKMARK_IDS = new Set([
+  '800C2E25-261D-4184-9AF3-24B1FD01FE21',
+  '4AB18DC2-E822-47F1-83E2-B806F829A4F0',
+  '7E392C3B-E693-4207-9EAA-739C06FE6BA9',
 ]);
 export const DEFAULT_CITY = '101010100';
 export const toast = ref('');
@@ -269,6 +278,8 @@ export async function initState() {
     try {
       if (localStorage.getItem(INTRANET_CATEGORY_MIGRATION_KEY) !== 'done') {
         const { default: navigation } = await import('./data/navigation.json');
+        const needsBaseMigration =
+          localStorage.getItem(INTRANET_BASE_CATEGORY_MIGRATION_KEY) !== 'done';
         const defaultGroup = navigation.links.find(
           (item) => item.type === 'pageGroup' && item.id === INTRANET_GROUP_ID,
         );
@@ -279,6 +290,7 @@ export async function initState() {
               (item) => item.type === 'pageGroup' && item.id === INTRANET_GROUP_ID,
             ) ||
             state.links.find((item) => item.type === 'pageGroup' && item.name === '内网');
+          const needsAllBookmarks = needsBaseMigration || !group;
           if (!group) {
             state.links.push({ ...defaultGroup } as Bookmark);
             group = state.links.find(
@@ -294,7 +306,9 @@ export async function initState() {
               intranetMigrationChanged = true;
             }
             const defaultBookmarks = navigation.links.filter((item) =>
-              INTRANET_BOOKMARK_IDS.has(item.id),
+              needsAllBookmarks
+                ? INTRANET_BOOKMARK_IDS.has(item.id)
+                : NEW_INTRANET_BOOKMARK_IDS.has(item.id),
             );
             for (const item of defaultBookmarks) {
               const existing = state.links.find((link) => link.id === item.id);
@@ -337,6 +351,7 @@ export async function initState() {
     }
     if (!storageDirty) {
       try {
+        localStorage.setItem(INTRANET_BASE_CATEGORY_MIGRATION_KEY, 'done');
         localStorage.setItem(INTRANET_CATEGORY_MIGRATION_KEY, 'done');
       } catch {
         // Retrying the idempotent migration on the next load is safe.

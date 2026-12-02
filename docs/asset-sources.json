@@ -189,5 +189,7 @@
   "https://nav.peptide.ink/static/weibo.png": "/assets/reference/52c7ec49bc117ade.webp",
   "https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/cloud.svg": "/assets/reference/46f6a2d8e75eac31.svg",
   "https://raw.githubusercontent.com/ayaka-notes/ayakaleaf-pro/server-pro/services/web/public/favicon.svg": "/assets/reference/3fd841db5c752acb.svg",
-  "https://raw.githubusercontent.com/kejilion/KPanel/main/web/public/icons/kpanel.svg": "/assets/reference/d5c9b4ed7af1026e.svg"
+  "https://raw.githubusercontent.com/kejilion/KPanel/main/web/public/icons/kpanel.svg": "/assets/reference/d5c9b4ed7af1026e.svg",
+  "https://raw.githubusercontent.com/QuantumNous/new-api/main/web/public/logo.png": "/assets/reference/a2f4c67b9e13d850.webp",
+  "https://raw.githubusercontent.com/maillab/cloud-mail/main/mail-vue/public/mail.png": "/assets/reference/c73f5ba2d14e6098.webp"
 }

@@ -3651,6 +3651,45 @@
       "pid": null,
       "tips": "内网 Linux 管理面板，仅限内网环境访问。",
       "bgColor": "#fff"
+    },
+    {
+      "id": "800C2E25-261D-4184-9AF3-24B1FD01FE21",
+      "name": "New API",
+      "type": "icon",
+      "size": "1x1",
+      "src": "/assets/reference/a2f4c67b9e13d850.webp",
+      "url": "https://api.505zc.tech/",
+      "sort": 3,
+      "pageGroup": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
+      "pid": null,
+      "tips": "New API AI 接口管理平台，仅限内网环境访问。",
+      "bgColor": "#fff"
+    },
+    {
+      "id": "4AB18DC2-E822-47F1-83E2-B806F829A4F0",
+      "name": "Cloud Mail",
+      "type": "icon",
+      "size": "1x1",
+      "src": "/assets/reference/c73f5ba2d14e6098.webp",
+      "url": "https://mail.505zc.tech/",
+      "sort": 4,
+      "pageGroup": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
+      "pid": null,
+      "tips": "Cloud Mail 邮件服务，仅限内网环境访问。",
+      "bgColor": "#fff"
+    },
+    {
+      "id": "7E392C3B-E693-4207-9EAA-739C06FE6BA9",
+      "name": "ChatGPT2API",
+      "type": "icon",
+      "size": "1x1",
+      "src": "/assets/reference/66c0334089167773.webp",
+      "url": "https://chatgpt2api.505zc.me/",
+      "sort": 5,
+      "pageGroup": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
+      "pid": null,
+      "tips": "ChatGPT2API 接口服务，仅限内网环境访问。",
+      "bgColor": "#fff"
     }
   ],
   "dock": [
