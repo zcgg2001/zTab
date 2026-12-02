@@ -41,6 +41,7 @@ import theme from './data/theme.json';
 import NavTile from './components/NavTile.vue';
 import IntranetCard from './components/IntranetCard.vue';
 import Modal from './components/Modal.vue';
+import { recordRecent } from './widgets/recentOpened';
 const SettingsPanel = defineAsyncComponent(() => import('./components/SettingsPanel.vue'));
 const UtilityPanel = defineAsyncComponent(() => import('./components/UtilityPanel.vue'));
 
@@ -206,6 +207,7 @@ function blurSearch() {
 }
 function activate(item: Bookmark) {
   context.value = null;
+  if (item.type === 'icon' && safeUrl(item.url || '')) recordRecent(item);
   if (item.component === 'iconGroup') {
     selected.value = item;
     modal.value = 'folder';

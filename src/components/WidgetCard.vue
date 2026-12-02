@@ -24,8 +24,14 @@ import {
 } from '../live';
 import WeatherIcon from './WeatherIcon.vue';
 import type { Bookmark } from '../types';
-defineProps<{ item: Bookmark }>();
-const emit = defineEmits<{ activate: [] }>();
+import RecentOpenedWidget from './widgets/RecentOpenedWidget.vue';
+import IntranetStatusWidget from './widgets/IntranetStatusWidget.vue';
+const props = defineProps<{ item: Bookmark; editing?: boolean }>();
+const emit = defineEmits<{
+  activate: [];
+  edit: [item: Bookmark];
+  remove: [item: Bookmark];
+}>();
 const channel = ref('baidu');
 const channels = [
   { id: 'baidu', name: '百度', url: 'https://top.baidu.com/board?tab=realtime' },
@@ -57,8 +63,20 @@ const hot = (value: number | undefined) => (value ? `${(value / 10000).toFixed(1
 </script>
 
 <template>
+  <RecentOpenedWidget
+    v-if="item.name_en === 'recentOpened'"
+    :editing="props.editing"
+    @edit="emit('edit', item)"
+    @remove="emit('remove', item)"
+  />
+  <IntranetStatusWidget
+    v-else-if="item.name_en === 'intranetStatus'"
+    :editing="props.editing"
+    @edit="emit('edit', item)"
+    @remove="emit('remove', item)"
+  />
   <div
-    v-if="item.name_en === 'topSearch'"
+    v-else-if="item.name_en === 'topSearch'"
     class="widget hot-widget"
     :style="{ backgroundImage: `url(${theme.hotBackground})` }"
   >

@@ -7,6 +7,7 @@ import { loadWallpaper, saveWallpaper } from './wallpaperStore';
 const STORAGE_KEY = 'academic-navigation:v1';
 const INTRANET_BASE_CATEGORY_MIGRATION_KEY = `${STORAGE_KEY}:intranet-category-v3`;
 const INTRANET_CATEGORY_MIGRATION_KEY = `${STORAGE_KEY}:intranet-category-v4`;
+const INTRANET_WIDGETS_MIGRATION_KEY = `${STORAGE_KEY}:intranet-widgets-v1`;
 const INTRANET_GROUP_ID = 'FE325EEB-09E3-4457-B7C2-052BD7A4A75B';
 const INTRANET_BOOKMARK_IDS = new Set([
   'C7BAC1FA-BE5B-41FA-AC99-638788B58844',
@@ -260,6 +261,8 @@ export async function initState() {
   let restored = false;
   let intranetMigrationPending = false;
   let intranetMigrationChanged = false;
+  let intranetWidgetsMigrationPending = false;
+  let intranetWidgetsMigrationChanged = false;
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
@@ -335,6 +338,31 @@ export async function initState() {
       // Keep restored navigation intact if the category migration cannot be read.
     }
   }
+  try {
+    if (localStorage.getItem(INTRANET_WIDGETS_MIGRATION_KEY) !== 'done') {
+      const { default: navigation } = await import('./data/navigation.json');
+      const group =
+        state.links.find((item) => item.type === 'pageGroup' && item.id === INTRANET_GROUP_ID) ||
+        state.links.find((item) => item.type === 'pageGroup' && item.name === '内网');
+      if (group) {
+        intranetWidgetsMigrationPending = true;
+        const widgets = navigation.links.filter(
+          (item) =>
+            item.type === 'component' &&
+            ['recentOpened', 'intranetStatus'].includes(item.name_en || ''),
+        );
+        for (const widget of widgets) {
+          const inLinks = state.links.some((item) => item.id === widget.id);
+          const inTrash = state.trash.some((item) => item.id === widget.id);
+          if (inLinks || inTrash) continue;
+          state.links.push({ ...widget, pageGroup: group.id, pid: null } as Bookmark);
+          intranetWidgetsMigrationChanged = true;
+        }
+      }
+    }
+  } catch {
+    // A later load can retry the idempotent widget migration.
+  }
   stopPersistence = watch(
     state,
     () => {
@@ -355,6 +383,19 @@ export async function initState() {
         localStorage.setItem(INTRANET_CATEGORY_MIGRATION_KEY, 'done');
       } catch {
         // Retrying the idempotent migration on the next load is safe.
+      }
+    }
+  }
+  if (intranetWidgetsMigrationPending) {
+    if (intranetWidgetsMigrationChanged) {
+      storageDirty = true;
+      flushStorage();
+    }
+    if (!storageDirty) {
+      try {
+        localStorage.setItem(INTRANET_WIDGETS_MIGRATION_KEY, 'done');
+      } catch {
+        // The idempotent migration can be retried on the next load.
       }
     }
   }

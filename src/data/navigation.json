@@ -3690,6 +3690,34 @@
       "pid": null,
       "tips": "ChatGPT2API 接口服务，仅限内网环境访问。",
       "bgColor": "#fff"
+    },
+    {
+      "id": "D71279E9-96C6-4F0A-9AE3-1B331E81E3A1",
+      "name": "最近打开",
+      "type": "component",
+      "size": "2x2",
+      "src": "/favicon.svg",
+      "url": "/widgets/recent-opened",
+      "sort": 6,
+      "pageGroup": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
+      "pid": null,
+      "component": "plugins",
+      "name_en": "recentOpened",
+      "tips": "本机最近打开的书签"
+    },
+    {
+      "id": "27456B8D-5B63-44E7-9784-721BA41BD197",
+      "name": "内网服务状态",
+      "type": "component",
+      "size": "2x4",
+      "src": "/favicon.svg",
+      "url": "/widgets/intranet-status",
+      "sort": 7,
+      "pageGroup": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
+      "pid": null,
+      "component": "plugins",
+      "name_en": "intranetStatus",
+      "tips": "检测内网服务是否有网络响应"
     }
   ],
   "dock": [

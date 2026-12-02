@@ -13,6 +13,9 @@ const emit = defineEmits<{
   move: [source: string, target: string];
 }>();
 const size = computed(() => props.item.size || '1x1');
+const usesWidgetActions = computed(() =>
+  ['recentOpened', 'intranetStatus'].includes(props.item.name_en || ''),
+);
 const dimensions = computed(() => size.value.split('x').map(Number));
 const style = computed(() => ({
   gridColumn: `span ${dimensions.value[1]}`,
@@ -55,7 +58,10 @@ function drop(event: DragEvent) {
       <WidgetCard
         v-else-if="item.type === 'component'"
         :item="item"
+        :editing="editing"
         @activate="emit('activate', item)"
+        @edit="emit('edit', $event)"
+        @remove="emit('remove', $event)"
       />
       <button
         v-else
@@ -77,13 +83,27 @@ function drop(event: DragEvent) {
         />
       </button>
     </div>
-    <div v-if="state.preferences.showNames" class="tile-name" :title="item.name">
+    <div
+      v-if="state.preferences.showNames && !usesWidgetActions"
+      class="tile-name"
+      :title="item.name"
+    >
       {{ item.name }}
     </div>
     <template v-if="editing"
-      ><button class="tile-edit" :aria-label="`编辑${item.name}`" @click="emit('edit', item)">
+      ><button
+        v-if="!usesWidgetActions"
+        class="tile-edit"
+        :aria-label="`编辑${item.name}`"
+        @click="emit('edit', item)"
+      >
         <Pencil :size="12" /></button
-      ><button class="tile-delete" :aria-label="`删除${item.name}`" @click="emit('remove', item)">
+      ><button
+        v-if="!usesWidgetActions"
+        class="tile-delete"
+        :aria-label="`删除${item.name}`"
+        @click="emit('remove', item)"
+      >
         <X :size="12" /></button
     ></template>
   </article>

@@ -1,0 +1,307 @@
+.ztab-widget {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 13px 14px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.64);
+  border-radius: 10px;
+  color: #243b59;
+  background: rgba(247, 250, 255, 0.84);
+  box-shadow: 0 5px 16px rgba(29, 51, 79, 0.1);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition:
+    transform 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+.ztab-widget:hover {
+  transform: translateY(-2px);
+  background: rgba(250, 252, 255, 0.9);
+  box-shadow: 0 7px 18px rgba(29, 51, 79, 0.14);
+}
+.ztab-widget-content {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
+.ztab-widget button {
+  color: inherit;
+}
+.ztab-widget :focus-visible {
+  outline: 2px solid #4778b8;
+  outline-offset: 2px;
+}
+.ztab-widget-actions {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid rgba(208, 222, 240, 0.9);
+  border-radius: 8px;
+  background: rgba(248, 251, 255, 0.95);
+}
+.ztab-widget-actions button,
+.ztab-widget-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 6px;
+  color: #385c87;
+}
+.ztab-widget-actions button {
+  width: 26px;
+  height: 26px;
+}
+.ztab-widget-actions button:hover,
+.ztab-widget-retry:hover {
+  background: #e5effb;
+}
+.ztab-widget-message,
+.ztab-widget-skeleton {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  color: #465e7b;
+  font-size: 12px;
+}
+.ztab-widget-retry {
+  align-self: flex-start;
+  padding: 6px 9px;
+  background: rgba(224, 236, 250, 0.82);
+  font-size: 11px;
+}
+.ztab-widget-skeleton-heading,
+.ztab-widget-skeleton-row,
+.status-skeleton span {
+  display: block;
+  border-radius: 6px;
+  background: rgba(116, 144, 177, 0.16);
+  animation: ztab-skeleton-pulse 1.4s ease-in-out infinite alternate;
+}
+.ztab-widget-skeleton-heading {
+  width: 46%;
+  height: 18px;
+}
+.ztab-widget-skeleton-row {
+  width: 86%;
+  height: 12px;
+}
+.ztab-widget-skeleton-row.short {
+  width: 62%;
+}
+@keyframes ztab-skeleton-pulse {
+  to {
+    background: rgba(116, 144, 177, 0.28);
+  }
+}
+.recent-widget,
+.intranet-status-widget {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  flex-direction: column;
+}
+.recent-widget-heading,
+.status-widget-heading {
+  display: flex;
+  min-height: 22px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.recent-widget-heading > span,
+.status-widget-heading > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.recent-widget-heading > span svg,
+.status-widget-heading > span svg {
+  flex: 0 0 auto;
+  color: #4778b8;
+}
+.recent-clear,
+.status-refresh {
+  width: 25px;
+  height: 25px;
+  flex: 0 0 25px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  color: #547397;
+}
+.recent-clear:hover,
+.status-refresh:hover:not(:disabled) {
+  background: rgba(215, 231, 249, 0.8);
+}
+.recent-list {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-evenly;
+}
+.recent-entry {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 0;
+  border-radius: 6px;
+  text-align: left;
+  color: #2c4059;
+  transition: background-color 150ms ease;
+}
+.recent-entry:hover {
+  background: rgba(219, 233, 249, 0.7);
+}
+.recent-entry > img {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  border-radius: 5px;
+  object-fit: contain;
+  background: #fff;
+}
+.recent-entry-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-entry time {
+  flex: 0 0 auto;
+  color: #526b88;
+  font-size: 9px;
+  white-space: nowrap;
+}
+.recent-empty,
+.status-empty {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  place-items: center;
+  color: #465e7b;
+  font-size: 11px;
+  line-height: 1.6;
+  text-align: center;
+}
+.status-service-grid {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 4px 12px;
+}
+.status-service {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.44);
+}
+.status-service > img {
+  width: 19px;
+  height: 19px;
+  flex: 0 0 19px;
+  border-radius: 5px;
+  object-fit: contain;
+  background: #fff;
+}
+.status-service-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: #2c4059;
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-service-state {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.ztab-status-responded {
+  color: #356a54;
+}
+.ztab-status-unreachable {
+  color: #895757;
+}
+.ztab-status-checking {
+  color: #526b88;
+}
+.status-widget-footer {
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(184, 203, 225, 0.68);
+  color: #465e7b;
+  font-size: 10px;
+  line-height: 13px;
+}
+.status-skeleton {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, 1fr);
+  gap: 7px 12px;
+  align-items: center;
+}
+.status-skeleton span {
+  width: 86%;
+  height: 20px;
+}
+.status-refresh:disabled {
+  opacity: 0.7;
+}
+.status-refresh.spinning svg {
+  animation: ztab-refresh-spin 850ms linear infinite;
+}
+.status-loader {
+  animation: ztab-refresh-spin 1s linear infinite;
+}
+@keyframes ztab-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ztab-widget,
+  .recent-entry {
+    transition: none;
+  }
+  .ztab-widget-skeleton-heading,
+  .ztab-widget-skeleton-row,
+  .status-skeleton span,
+  .status-refresh.spinning svg,
+  .status-loader {
+    animation: none;
+  }
+}
