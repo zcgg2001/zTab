@@ -3153,16 +3153,16 @@
     },
     {
       "id": "D30BE3DB-C45D-4908-A093-D0475ED8230A",
-      "name": "南大网络测速",
+      "name": "中科大测速",
       "type": "icon",
       "size": "1x1",
-      "src": "/assets/reference/baa7fa1ae90b91f7.webp",
-      "url": "https://test.nju.edu.cn/",
+      "src": "/assets/reference/b7cb26470834accf.webp",
+      "url": "https://test.ustc.edu.cn/",
       "sort": 23,
       "pageGroup": "1CDE5718-B439-478C-8ADE-B27F86A93867",
       "pid": null,
-      "tips": "南京大学网络测速",
-      "bgColor": "rgb(75, 60, 54)"
+      "tips": "中国科学技术大学测速网站",
+      "bgColor": "#fff"
     },
     {
       "id": "DE764CBD-B851-4DFD-BE3E-98963D3CE793",

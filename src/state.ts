@@ -8,6 +8,8 @@ const STORAGE_KEY = 'academic-navigation:v1';
 const INTRANET_BASE_CATEGORY_MIGRATION_KEY = `${STORAGE_KEY}:intranet-category-v3`;
 const INTRANET_CATEGORY_MIGRATION_KEY = `${STORAGE_KEY}:intranet-category-v4`;
 const INTRANET_WIDGETS_MIGRATION_KEY = `${STORAGE_KEY}:intranet-widgets-v1`;
+const USTC_SPEEDTEST_MIGRATION_KEY = `${STORAGE_KEY}:ustc-speedtest-v1`;
+const USTC_SPEEDTEST_ID = 'D30BE3DB-C45D-4908-A093-D0475ED8230A';
 const INTRANET_GROUP_ID = 'FE325EEB-09E3-4457-B7C2-052BD7A4A75B';
 const INTRANET_BOOKMARK_IDS = new Set([
   'C7BAC1FA-BE5B-41FA-AC99-638788B58844',
@@ -263,6 +265,8 @@ export async function initState() {
   let intranetMigrationChanged = false;
   let intranetWidgetsMigrationPending = false;
   let intranetWidgetsMigrationChanged = false;
+  let ustcSpeedtestMigrationPending = false;
+  let ustcSpeedtestMigrationChanged = false;
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
@@ -363,6 +367,31 @@ export async function initState() {
   } catch {
     // A later load can retry the idempotent widget migration.
   }
+  try {
+    if (localStorage.getItem(USTC_SPEEDTEST_MIGRATION_KEY) !== 'done') {
+      const { default: navigation } = await import('./data/navigation.json');
+      const replacement = navigation.links.find((item) => item.id === USTC_SPEEDTEST_ID);
+      if (replacement) {
+        ustcSpeedtestMigrationPending = true;
+        const existing = state.links.find((item) => item.id === USTC_SPEEDTEST_ID);
+        const trashedIndex = state.trash.findIndex((item) => item.id === USTC_SPEEDTEST_ID);
+        if (trashedIndex >= 0) {
+          state.trash.splice(trashedIndex, 1);
+          ustcSpeedtestMigrationChanged = true;
+        }
+        if (existing) {
+          const original = JSON.stringify(existing);
+          Object.assign(existing, replacement);
+          if (JSON.stringify(existing) !== original) ustcSpeedtestMigrationChanged = true;
+        } else {
+          state.links.push({ ...replacement } as Bookmark);
+          ustcSpeedtestMigrationChanged = true;
+        }
+      }
+    }
+  } catch {
+    // A later load can retry this idempotent replacement.
+  }
   stopPersistence = watch(
     state,
     () => {
@@ -394,6 +423,19 @@ export async function initState() {
     if (!storageDirty) {
       try {
         localStorage.setItem(INTRANET_WIDGETS_MIGRATION_KEY, 'done');
+      } catch {
+        // The idempotent migration can be retried on the next load.
+      }
+    }
+  }
+  if (ustcSpeedtestMigrationPending) {
+    if (ustcSpeedtestMigrationChanged) {
+      storageDirty = true;
+      flushStorage();
+    }
+    if (!storageDirty) {
+      try {
+        localStorage.setItem(USTC_SPEEDTEST_MIGRATION_KEY, 'done');
       } catch {
         // The idempotent migration can be retried on the next load.
       }
