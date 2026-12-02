@@ -6,6 +6,14 @@ import { loadWallpaper, saveWallpaper } from './wallpaperStore';
 
 const STORAGE_KEY = 'academic-navigation:v1';
 const INTRANET_MIGRATION_KEY = `${STORAGE_KEY}:intranet-links-v1`;
+const INTRANET_CLEANUP_MIGRATION_KEY = `${STORAGE_KEY}:intranet-category-v2`;
+const INTRANET_GROUP_ID = 'FE325EEB-09E3-4457-B7C2-052BD7A4A75B';
+const TOOLS_GROUP_ID = '1CDE5718-B439-478C-8ADE-B27F86A93867';
+const INTRANET_BOOKMARK_IDS = new Set([
+  'C7BAC1FA-BE5B-41FA-AC99-638788B58844',
+  'A0D93CF0-6A9F-4F7F-BCBC-1E63C1A26220',
+  '2A84C397-101F-46D6-BF36-40CC6EF65CE2',
+]);
 export const DEFAULT_CITY = '101010100';
 export const toast = ref('');
 let toastTimer: ReturnType<typeof setTimeout>;
@@ -261,26 +269,57 @@ export async function initState() {
     state.dock = structuredClone(navigation.dock) as Bookmark[];
   } else {
     try {
-      if (localStorage.getItem(INTRANET_MIGRATION_KEY) !== 'done') {
+      if (localStorage.getItem(INTRANET_CLEANUP_MIGRATION_KEY) !== 'done') {
         const { default: navigation } = await import('./data/navigation.json');
-        const group = navigation.links.find(
-          (item) => item.type === 'pageGroup' && item.name === '内网',
+        const legacyGroupIds = new Set(
+          state.links
+            .filter((item) => item.type === 'pageGroup' && item.name === '内网')
+            .map((item) => item.id),
         );
-        if (group) {
-          intranetMigrationPending = true;
-          const existingIds = new Set(state.links.map((item) => item.id));
-          const additions = navigation.links.filter(
-            (item) =>
-              (item.id === group.id || item.pageGroup === group.id) && !existingIds.has(item.id),
+        legacyGroupIds.add(INTRANET_GROUP_ID);
+        const toolsGroup =
+          state.links.find((item) => item.type === 'pageGroup' && item.id === TOOLS_GROUP_ID) ||
+          state.links.find(
+            (item) => item.type === 'pageGroup' && !legacyGroupIds.has(item.id),
           );
-          if (additions.length) {
-            state.links.push(...(additions as Bookmark[]));
+
+        if (toolsGroup) {
+          intranetMigrationPending = true;
+          const toolItems = state.links.filter(
+            (item) => item.pageGroup === toolsGroup.id && !item.pid && item.type !== 'pageGroup',
+          );
+          let nextSort = Math.max(-1, ...toolItems.map((item) => item.sort)) + 1;
+          const legacyItems = state.links
+            .filter((item) => item.pageGroup && legacyGroupIds.has(item.pageGroup))
+            .sort((a, b) => a.sort - b.sort);
+          for (const item of legacyItems) {
+            item.pageGroup = toolsGroup.id;
+            if (!item.pid) item.sort = nextSort++;
             intranetMigrationChanged = true;
+          }
+
+          const linksWithoutLegacyGroup = state.links.filter(
+            (item) => !(item.type === 'pageGroup' && legacyGroupIds.has(item.id)),
+          );
+          if (linksWithoutLegacyGroup.length !== state.links.length) {
+            state.links = linksWithoutLegacyGroup;
+            intranetMigrationChanged = true;
+          }
+
+          if (localStorage.getItem(INTRANET_MIGRATION_KEY) !== 'done') {
+            const existingIds = new Set(state.links.map((item) => item.id));
+            const additions = navigation.links
+              .filter((item) => INTRANET_BOOKMARK_IDS.has(item.id) && !existingIds.has(item.id))
+              .map((item) => ({ ...item, pageGroup: toolsGroup.id, sort: nextSort++ }));
+            if (additions.length) {
+              state.links.push(...(additions as Bookmark[]));
+              intranetMigrationChanged = true;
+            }
           }
         }
       }
     } catch {
-      // Keep restored navigation intact if the one-time migration cannot be read.
+      // Keep restored navigation intact if the category cleanup cannot be read.
     }
   }
   stopPersistence = watch(

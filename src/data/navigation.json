@@ -3607,21 +3607,14 @@
       "bgColor": "rgb(250, 99, 110)"
     },
     {
-      "id": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
-      "name": "内网",
-      "type": "pageGroup",
-      "src": "/assets/reference/f0e53ca62265449a.svg",
-      "sort": 5
-    },
-    {
       "id": "C7BAC1FA-BE5B-41FA-AC99-638788B58844",
       "name": "Cloud",
       "type": "icon",
       "size": "1x1",
       "src": "/assets/reference/46f6a2d8e75eac31.svg",
       "url": "https://cloud.505zc.me/",
-      "sort": 0,
-      "pageGroup": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
+      "sort": 33,
+      "pageGroup": "1CDE5718-B439-478C-8ADE-B27F86A93867",
       "pid": null,
       "tips": "内网云服务，仅限内网环境访问。",
       "bgColor": "#fff"
@@ -3633,8 +3626,8 @@
       "size": "1x1",
       "src": "/assets/reference/3fd841db5c752acb.svg",
       "url": "https://latex.505zc.me/",
-      "sort": 1,
-      "pageGroup": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
+      "sort": 34,
+      "pageGroup": "1CDE5718-B439-478C-8ADE-B27F86A93867",
       "pid": null,
       "tips": "Ayakaleaf Pro 在线 LaTeX 编辑器，仅限内网环境访问。",
       "bgColor": "#fff"
@@ -3646,8 +3639,8 @@
       "size": "1x1",
       "src": "/assets/reference/d5c9b4ed7af1026e.svg",
       "url": "https://kpanel.505zc.me/",
-      "sort": 2,
-      "pageGroup": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
+      "sort": 35,
+      "pageGroup": "1CDE5718-B439-478C-8ADE-B27F86A93867",
       "pid": null,
       "tips": "内网 Linux 管理面板，仅限内网环境访问。",
       "bgColor": "#fff"

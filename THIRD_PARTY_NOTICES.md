@@ -4,7 +4,7 @@
 
 `public/assets/reference/` 中的壁纸、网站图标和组件图片主要来自参考站公开页面。参考站位图已转换为 WebP 并按页面显示尺寸缩小，其 SVG 经 svgo 压缩；新增的开源项目图标保留 SVG 格式。`docs/asset-sources.json` 逐项记录了原始 URL 与当前本地文件的对应关系。网站标志属于其各自所有者；这些图片不因保存在本项目中而获得新的开源许可。参考站没有提供单独的壁纸或图片授权文件，正式使用时可替换为自己的品牌和壁纸。
 
-“内网”分类及 Cloud 书签图标来自 [Lucide](https://github.com/lucide-icons/lucide)（ISC）；LaTeX 书签使用 [Ayakaleaf Pro](https://github.com/ayaka-notes/ayakaleaf-pro) 的 favicon（AGPL-3.0）；KPanel 书签图标来自 [KPanel](https://github.com/kejilion/KPanel) 仓库（AGPL-3.0）。源文件路径见 `docs/asset-sources.json`。
+Cloud 书签图标来自 [Lucide](https://github.com/lucide-icons/lucide)（ISC）；LaTeX 书签使用 [Ayakaleaf Pro](https://github.com/ayaka-notes/ayakaleaf-pro) 的 favicon（AGPL-3.0）；KPanel 书签图标来自 [KPanel](https://github.com/kejilion/KPanel) 仓库（AGPL-3.0）。源文件路径见 `docs/asset-sources.json`。
 
 `src/data/navigation.json` 中的站名、链接与描述来自参考站公开导航数据。
 
