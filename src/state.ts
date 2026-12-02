@@ -5,6 +5,7 @@ import type { Bookmark, Preferences, Todo } from './types';
 import { loadWallpaper, saveWallpaper } from './wallpaperStore';
 
 const STORAGE_KEY = 'academic-navigation:v1';
+const INTRANET_MIGRATION_KEY = `${STORAGE_KEY}:intranet-links-v1`;
 export const DEFAULT_CITY = '101010100';
 export const toast = ref('');
 let toastTimer: ReturnType<typeof setTimeout>;
@@ -242,6 +243,8 @@ let stopPersistence: (() => void) | undefined;
 /** Loads saved data, or the default navigation for a new visitor, then starts saving changes. */
 export async function initState() {
   let restored = false;
+  let intranetMigrationPending = false;
+  let intranetMigrationChanged = false;
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
@@ -256,6 +259,29 @@ export async function initState() {
     const { default: navigation } = await import('./data/navigation.json');
     state.links = structuredClone(navigation.links) as Bookmark[];
     state.dock = structuredClone(navigation.dock) as Bookmark[];
+  } else {
+    try {
+      if (localStorage.getItem(INTRANET_MIGRATION_KEY) !== 'done') {
+        const { default: navigation } = await import('./data/navigation.json');
+        const group = navigation.links.find(
+          (item) => item.type === 'pageGroup' && item.name === '内网',
+        );
+        if (group) {
+          intranetMigrationPending = true;
+          const existingIds = new Set(state.links.map((item) => item.id));
+          const additions = navigation.links.filter(
+            (item) =>
+              (item.id === group.id || item.pageGroup === group.id) && !existingIds.has(item.id),
+          );
+          if (additions.length) {
+            state.links.push(...(additions as Bookmark[]));
+            intranetMigrationChanged = true;
+          }
+        }
+      }
+    } catch {
+      // Keep restored navigation intact if the one-time migration cannot be read.
+    }
   }
   stopPersistence = watch(
     state,
@@ -266,6 +292,19 @@ export async function initState() {
     },
     { deep: true },
   );
+  if (intranetMigrationPending) {
+    if (intranetMigrationChanged) {
+      storageDirty = true;
+      flushStorage();
+    }
+    if (!storageDirty) {
+      try {
+        localStorage.setItem(INTRANET_MIGRATION_KEY, 'done');
+      } catch {
+        // Retrying the idempotent migration on the next load is safe.
+      }
+    }
+  }
   window.addEventListener('storage', syncFromOtherTab);
   window.addEventListener('pagehide', flushStorage);
   document.addEventListener('visibilitychange', flushWhenHidden);

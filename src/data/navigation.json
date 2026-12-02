@@ -3605,6 +3605,52 @@
       "pageGroup": "B4E8C7E6-A5EF-4044-9911-8AC8B61ACB02",
       "tips": "AcFun：国内知名的弹幕视频网站，汇聚大量原创、独立内容，满足年轻人的娱乐追求。",
       "bgColor": "rgb(250, 99, 110)"
+    },
+    {
+      "id": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
+      "name": "内网",
+      "type": "pageGroup",
+      "src": "/assets/reference/f0e53ca62265449a.svg",
+      "sort": 5
+    },
+    {
+      "id": "C7BAC1FA-BE5B-41FA-AC99-638788B58844",
+      "name": "Cloud",
+      "type": "icon",
+      "size": "1x1",
+      "src": "/assets/reference/46f6a2d8e75eac31.svg",
+      "url": "https://cloud.505zc.me/",
+      "sort": 0,
+      "pageGroup": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
+      "pid": null,
+      "tips": "内网云服务，仅限内网环境访问。",
+      "bgColor": "#fff"
+    },
+    {
+      "id": "A0D93CF0-6A9F-4F7F-BCBC-1E63C1A26220",
+      "name": "LaTeX",
+      "type": "icon",
+      "size": "1x1",
+      "src": "/assets/reference/3fd841db5c752acb.svg",
+      "url": "https://latex.505zc.me/",
+      "sort": 1,
+      "pageGroup": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
+      "pid": null,
+      "tips": "Ayakaleaf Pro 在线 LaTeX 编辑器，仅限内网环境访问。",
+      "bgColor": "#fff"
+    },
+    {
+      "id": "2A84C397-101F-46D6-BF36-40CC6EF65CE2",
+      "name": "KPanel",
+      "type": "icon",
+      "size": "1x1",
+      "src": "/assets/reference/d5c9b4ed7af1026e.svg",
+      "url": "https://kpanel.505zc.me/",
+      "sort": 2,
+      "pageGroup": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
+      "pid": null,
+      "tips": "内网 Linux 管理面板，仅限内网环境访问。",
+      "bgColor": "#fff"
     }
   ],
   "dock": [
