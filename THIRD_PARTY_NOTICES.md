@@ -12,6 +12,8 @@ Cloud 书签图标来自 [Lucide](https://github.com/lucide-icons/lucide)（ISC�
 
 `public/data/weather.json` 的天气数据来自 [Open-Meteo](https://open-meteo.com/)，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用，天气详情弹窗中标注了来源。城市编号对应中国天气网的城市页面。
 
+`src/components/DailyVisits.vue` 使用托管的 [CountAPI](https://countapi.mileshilliard.com/) 记录每日 PV，参考实现见 [syntaxerror019/countapi](https://github.com/syntaxerror019/countapi)。每次打开页面会请求一个按上海日期区分的公开计数键；请求不带 Cookie，并将来源限制为站点域名。服务端仍可看到连接 IP 和浏览器信息。该计数器没有认证，知道键名的人可以修改计数，服务也未承诺 SLA。
+
 直接依赖：
 
 - Vue 3：MIT 许可，打包进网页。

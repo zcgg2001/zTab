@@ -2,14 +2,14 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 import { Eye } from 'lucide-vue-next';
 
-const API_URL = 'https://www.qiushaocloud.top/site_counter';
-const API_SIGN_SECRET_KEY = 'QIU_SHAO_CLOUD_SECRET_KEY';
+const API_URL = 'https://countapi.mileshilliard.com/api/v1';
+const COUNTER_KEY_PREFIX = 'ztab-505zc-me-daily-pv';
 const REQUEST_TIMEOUT = 8000;
 
 type VisitStatus = 'loading' | 'ready' | 'unavailable' | 'preview';
 interface CounterResponse {
-  site_pv?: number;
-  yesterday?: { site_pv?: number };
+  key?: string;
+  value?: number;
 }
 
 const visits = ref<number | null>(null);
@@ -17,26 +17,15 @@ const status = ref<VisitStatus>('loading');
 let controller: AbortController | undefined;
 let disposed = false;
 
-// Keep request signing compatible with qiushaocloud/site-counter's ISC client protocol.
-function signRequest(
-  fields: Record<string, string | number | boolean>,
-  secretKey: string,
-  nonceTimestamp: number,
-) {
-  const source = Object.keys(fields)
-    .sort()
-    .map((key) => `${key}${fields[key]}`)
-    .join('');
-  let value = nonceTimestamp;
-
-  for (const character of source) {
-    const code = character.charCodeAt(0);
-    const charIndex = code % secretKey.length;
-    const secretCode = secretKey.charCodeAt(charIndex);
-    value += code * charIndex * (secretCode + code) + (value % code);
-  }
-
-  return `${nonceTimestamp}_${value}`;
+function todayCounterKey() {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? '00';
+  return `${COUNTER_KEY_PREFIX}-${part('year')}${part('month')}${part('day')}`;
 }
 
 async function loadTodayVisits() {
@@ -46,45 +35,30 @@ async function loadTodayVisits() {
   }
 
   controller?.abort();
-  controller = new AbortController();
-  const timeout = window.setTimeout(() => controller?.abort(), REQUEST_TIMEOUT);
+  const requestController = new AbortController();
+  controller = requestController;
+  const timeout = window.setTimeout(() => requestController.abort(), REQUEST_TIMEOUT);
   status.value = 'loading';
-
-  const nonceTimestamp = Date.now();
-  const fields: Record<string, string | number | boolean> = {
-    site_host: window.location.host,
-    is_incr_site: true,
-    is_histroy_session: true,
-    nonce_ts: nonceTimestamp,
-    nonce: Math.random().toString(36).slice(2, 12),
-    // The counter only needs the page path; avoid sending search terms or hash fragments.
-    href: `${window.location.origin}${window.location.pathname}`,
-  };
-  const form = new FormData();
-  for (const [key, value] of Object.entries(fields)) form.append(key, String(value));
-  form.append(
-    'sign',
-    signRequest(fields, `${fields.site_host}${API_SIGN_SECRET_KEY}`, nonceTimestamp),
-  );
+  const key = todayCounterKey();
 
   try {
-    const response = await fetch(API_URL, {
-      method: 'POST',
-      body: form,
+    const response = await fetch(`${API_URL}/hit/${encodeURIComponent(key)}`, {
+      method: 'GET',
+      cache: 'no-store',
       credentials: 'omit',
-      signal: controller.signal,
+      referrerPolicy: 'origin',
+      signal: requestController.signal,
     });
     if (!response.ok) throw new Error(`Counter service returned ${response.status}`);
 
     const result = (await response.json()) as CounterResponse;
-    const total = Number(result.site_pv);
-    const yesterday = Number(result.yesterday?.site_pv ?? 0);
-    if (!Number.isSafeInteger(total) || !Number.isSafeInteger(yesterday) || total < yesterday) {
+    const total = Number(result.value);
+    if (result.key !== key || !Number.isSafeInteger(total) || total < 1) {
       throw new Error('Counter service returned an invalid count');
     }
 
     if (!disposed) {
-      visits.value = total - yesterday;
+      visits.value = total;
       status.value = 'ready';
     }
   } catch {
@@ -113,7 +87,7 @@ onUnmounted(() => {
         ? '今日访问量暂不可用，刷新页面后重试'
         : status === 'preview'
           ? '本地预览不计入访问量'
-          : '今日页面访问次数（PV）'
+          : '今日页面访问次数（PV），由 CountAPI 统计'
     "
     :aria-label="
       visits === null ? '今日访问量暂不可用' : `今日页面访问 ${visits.toLocaleString('zh-CN')} 次`
