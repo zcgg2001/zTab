@@ -71,7 +71,7 @@ async function loadTodayVisits() {
     const response = await fetch(API_URL, {
       method: 'POST',
       body: form,
-      credentials: 'include',
+      credentials: 'omit',
       signal: controller.signal,
     });
     if (!response.ok) throw new Error(`Counter service returned ${response.status}`);
