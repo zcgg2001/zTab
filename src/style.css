@@ -1090,9 +1090,23 @@ button.widget:active {
   z-index: 15;
   bottom: 7px;
   left: 63px;
-  color: #ffffffa3;
-  text-shadow: 0 1px 2px #0009;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 8px;
+  border: 1px solid #ffffff30;
+  border-radius: 8px;
+  color: #fffffff0;
+  background: #23384b66;
+  box-shadow: 0 2px 8px #1726372b;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   font-size: 12px;
+}
+.site-footer-divider {
+  width: 1px;
+  height: 12px;
+  background: #ffffff70;
 }
 .site-footer button:hover {
   color: white;
@@ -2044,14 +2058,18 @@ button.widget:active {
   }
   .workspace,
   .without-dock .workspace {
-    bottom: 80px;
+    bottom: 108px;
   }
   .bookmark-grid {
     column-gap: min(var(--grid-gap), calc((100vw - 272px) / 3));
   }
-  .dock,
-  .site-footer {
+  .dock {
     display: none;
+  }
+  .site-footer {
+    bottom: 72px;
+    left: 12px;
+    font-size: 11px;
   }
   .editing-toolbar {
     bottom: 77px;
