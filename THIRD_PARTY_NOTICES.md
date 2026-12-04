@@ -14,6 +14,8 @@ Cloud 书签图标来自 [Lucide](https://github.com/lucide-icons/lucide)（ISC�
 
 `src/components/DailyVisits.vue` 使用托管的 [CountAPI](https://countapi.mileshilliard.com/) 记录每日 PV，参考实现见 [syntaxerror019/countapi](https://github.com/syntaxerror019/countapi)。每次打开页面会请求一个按上海日期区分的公开计数键；请求不带 Cookie，并将来源限制为站点域名。服务端仍可看到连接 IP 和浏览器信息。该计数器没有认证，知道键名的人可以修改计数，服务也未承诺 SLA。
 
+`src/components/OnlineVisitors.vue` 将随机浏览器标识发送到本项目的 Cloudflare Worker。Durable Object 只保存该标识和最后活跃时间，并在 90 秒无心跳后删除；同一浏览器的标签页共用标识。请求不带 Cookie 或页面 Referer，Worker 不读取或保存 IP、User-Agent 等信息。Cloudflare 作为网络服务商仍会处理连接所需的请求元数据。API 仅允许正式站点来源，Cloudflare 服务可用性和数据处理遵循 [Cloudflare 隐私政策](https://www.cloudflare.com/privacypolicy/)。
+
 直接依赖：
 
 - Vue 3：MIT 许可，打包进网页。

@@ -41,6 +41,7 @@ import theme from './data/theme.json';
 import NavTile from './components/NavTile.vue';
 import IntranetCard from './components/IntranetCard.vue';
 import DailyVisits from './components/DailyVisits.vue';
+import OnlineVisitors from './components/OnlineVisitors.vue';
 import Modal from './components/Modal.vue';
 import { recordRecent } from './widgets/recentOpened';
 const SettingsPanel = defineAsyncComponent(() => import('./components/SettingsPanel.vue'));
@@ -659,6 +660,8 @@ function imported() {
       <button @click="openSettings('about')">ZTab</button>
       <span class="site-footer-divider" aria-hidden="true"></span>
       <DailyVisits />
+      <span class="site-footer-divider" aria-hidden="true"></span>
+      <OnlineVisitors />
     </footer>
     <Transition name="toast"
       ><div v-if="toast && !modal" class="toast-message" role="status">

@@ -21,7 +21,7 @@ npm run preview                    # 预览 dist 构建产物
 node scripts/update-live-data.mjs  # 手动刷新热搜和天气数据
 ```
 
-`dist/` 可以部署到任意静态网站托管。没有数据库或服务器依赖。
+`dist/` 可以部署到任意静态网站托管。页面本身仍是静态站点；官方站点的当前在线人数由 `workers/presence/` 中的 Cloudflare Worker 和 Durable Object 提供。
 
 ## GitHub Pages
 
@@ -58,6 +58,8 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 
 时钟与日历在浏览器中实时计算。农历使用预先生成的 1900–2100 年数据表。未接入原站账号系统、云同步、管理后台或 AI 代理服务。
 
+页脚的“同时在线”按最近 90 秒内发送心跳的浏览器估算，每 30 秒更新一次；同一浏览器的多个标签页计为 1，关闭页面后最多延迟 90 秒消失。统计 API 只持久化随机浏览器标识和最后活跃时间，不保存 IP 或浏览器信息；Cloudflare 作为网络服务商仍会处理连接所需的请求元数据。API 只接受 `https://ztab.505zc.me` 来源，故部署到其他域名或本地预览时该数字不可用。
+
 原站的备案号、联系方式、统计脚本和第三方浏览器扩展悬浮按钮不属于本项目。桌面首屏主要布局与原站一致，弹窗使用重新实现的交互，移动端修正了遮挡问题，因此不宣称整个网站的全部行为完全相同。
 
 ## 修改位置
@@ -73,6 +75,7 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 | `src/wallpaperStore.ts`            | 上传壁纸的 IndexedDB 存储                        |
 | `src/components/NavTile.vue`       | 书签、文件夹、组件卡片容器                       |
 | `src/components/WidgetCard.vue`    | 首页各个小组件                                   |
+| `src/components/OnlineVisitors.vue` | 页脚当前在线人数及浏览器心跳                     |
 | `src/components/UtilityPanel.vue`  | 待办、记事本、计时、天气与工具弹窗               |
 | `src/components/SettingsPanel.vue` | 外观、数据管理、项目说明                         |
 | `src/data/navigation.json`         | 默认分类、书签和 Dock 数据                       |
@@ -83,6 +86,7 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 | `scripts/update-live-data.mjs`     | 抓取热搜和天气                                   |
 | `scripts/generate-lunar.mjs`       | 升级 lunar-typescript 后重新生成农历数据表       |
 | `scripts/optimize-images.py`       | 新增图片后转为 WebP 并更新引用（需要 Pillow）    |
+| `workers/presence/`                | 在线人数 Worker 与 Durable Object 实现           |
 
 如果已在浏览器中保存个人数据，修改默认 JSON 不会覆盖这些数据；升级会把三个内网入口迁回“内网”分类，其余个人数据保持不变。其他默认值可在新的浏览器环境中查看，或先导出备份再清除本项目的存储键。
 
