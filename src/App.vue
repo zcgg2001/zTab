@@ -652,7 +652,7 @@ function imported() {
           :data-group-id="group.id"
           :aria-label="`${group.name}书签`"
         >
-          <h2 class="bookmark-group-title">{{ group.name }}</h2>
+          <h2 class="bookmark-group-title sr-only">{{ group.name }}</h2>
           <div class="bookmark-grid" @contextmenu.self.prevent="showContext">
             <IntranetCard v-if="group.id === intranetGroupId" :service-count="group.serviceCount" />
             <NavTile

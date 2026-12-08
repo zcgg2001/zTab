@@ -422,15 +422,6 @@ p {
 .bookmark-group:first-child {
   padding-top: 0;
 }
-.bookmark-group-title {
-  margin: 0 0 14px;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  text-align: center;
-  text-shadow: 0 2px 4px #0006;
-}
 .bookmark-grid {
   width: max-content;
   display: grid;
