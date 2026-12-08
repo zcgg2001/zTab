@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   Search,
   ChevronDown,
@@ -107,13 +107,17 @@ const clock = computed(() =>
 );
 const dateLabel = computed(() => `${now.value.getMonth() + 1}月${now.value.getDate()}日`);
 const weekday = computed(() => `星期${'日一二三四五六'[now.value.getDay()]}`);
-const visibleItems = computed(() =>
-  state.links
-    .filter((x) => x.pageGroup === activeGroup.value && !x.pid && x.type !== 'pageGroup')
-    .sort((a, b) => a.sort - b.sort),
-);
-const intranetServiceCount = computed(
-  () => visibleItems.value.filter((item) => item.type === 'icon' && safeUrl(item.url || '')).length,
+const groupItems = computed(() =>
+  groups.value.map((group) => {
+    const items = state.links
+      .filter((item) => item.pageGroup === group.id && !item.pid && item.type !== 'pageGroup')
+      .sort((a, b) => a.sort - b.sort);
+    return {
+      ...group,
+      items,
+      serviceCount: items.filter((item) => item.type === 'icon' && safeUrl(item.url || '')).length,
+    };
+  }),
 );
 const folderItems = computed(() => (selected.value ? childrenOf(selected.value.id) : []));
 const suggestions = computed(() => {
@@ -186,8 +190,28 @@ const modalTitle = computed(
 function switchGroup(id: string) {
   activeGroup.value = id;
   editing.value = false;
-  workspace.value?.scrollTo({ top: 0 });
   context.value = null;
+  void nextTick(() => {
+    const section = [...(workspace.value?.querySelectorAll<HTMLElement>('.bookmark-group') ?? [])].find(
+      (item) => item.dataset.groupId === id,
+    );
+    if (section) workspace.value?.scrollTo({ top: section.offsetTop, behavior: 'smooth' });
+  });
+}
+function updateActiveGroup() {
+  const root = workspace.value;
+  if (!root) return;
+  const sections = [...root.querySelectorAll<HTMLElement>('.bookmark-group')];
+  if (!sections.length) return;
+
+  const marker = root.getBoundingClientRect().top + 30;
+  let current = sections[0];
+  for (const section of sections) {
+    if (section.getBoundingClientRect().top > marker) break;
+    current = section;
+  }
+  if (root.scrollTop + root.clientHeight >= root.scrollHeight - 1) current = sections.at(-1)!;
+  if (current.dataset.groupId) activeGroup.value = current.dataset.groupId;
 }
 function openSettings(tab = 'general') {
   settingsTab.value = tab;
@@ -374,7 +398,15 @@ function saveCategory() {
   notify('分类已保存');
 }
 function moveBookmark(source: string, target: string) {
-  const items = [...visibleItems.value];
+  const sourceItem = state.links.find((x) => x.id === source);
+  const targetItem = state.links.find((x) => x.id === target);
+  if (!sourceItem || targetItem?.pageGroup !== sourceItem.pageGroup) return;
+  const items = state.links
+    .filter(
+      (item) =>
+        item.pageGroup === sourceItem.pageGroup && !item.pid && item.type !== 'pageGroup',
+    )
+    .sort((a, b) => a.sort - b.sort);
   const from = items.findIndex((x) => x.id === source);
   const to = items.findIndex((x) => x.id === target);
   if (from < 0 || to < 0 || from === to) return;
@@ -386,7 +418,14 @@ function moveBookmark(source: string, target: string) {
 }
 function moveSelected(direction: number) {
   if (!selected.value) return;
-  const items = selected.value.pid ? childrenOf(selected.value.pid) : visibleItems.value;
+  const items = selected.value.pid
+    ? childrenOf(selected.value.pid)
+    : state.links
+        .filter(
+          (item) =>
+            item.pageGroup === selected.value!.pageGroup && !item.pid && item.type !== 'pageGroup',
+        )
+        .sort((a, b) => a.sort - b.sort);
   const index = items.findIndex((x) => x.id === selected.value!.id);
   const target = items[index + direction];
   if (target) {
@@ -598,31 +637,44 @@ function imported() {
           </div>
         </div>
       </header>
-      <section
+      <div
         ref="workspace"
         class="workspace"
-        :aria-label="`${groups.find((x) => x.id === activeGroup)?.name}书签`"
+        role="region"
+        aria-label="书签分类"
+        @scroll.passive="updateActiveGroup"
         @contextmenu.self.prevent="showContext"
       >
-        <div :key="activeGroup" class="bookmark-grid" @contextmenu.self.prevent="showContext">
-          <IntranetCard
-            v-if="activeGroup === intranetGroupId"
-            :service-count="intranetServiceCount"
-          />
-          <NavTile
-            v-for="item in visibleItems"
-            :key="item.id"
-            :item="item"
-            :editing="editing"
-            @activate="activate"
-            @edit="editBookmark"
-            @remove="removeBookmark"
-            @move="moveBookmark"
-          /><button v-if="!visibleItems.length" class="empty-category" @click="addBookmark()">
-            <Plus :size="28" /><span>添加第一个标签</span>
-          </button>
-        </div>
-      </section>
+        <section
+          v-for="group in groupItems"
+          :key="group.id"
+          class="bookmark-group"
+          :data-group-id="group.id"
+          :aria-label="`${group.name}书签`"
+        >
+          <h2 class="bookmark-group-title">{{ group.name }}</h2>
+          <div class="bookmark-grid" @contextmenu.self.prevent="showContext">
+            <IntranetCard v-if="group.id === intranetGroupId" :service-count="group.serviceCount" />
+            <NavTile
+              v-for="item in group.items"
+              :key="item.id"
+              :item="item"
+              :editing="editing"
+              @activate="activate"
+              @edit="editBookmark"
+              @remove="removeBookmark"
+              @move="moveBookmark"
+            />
+            <button
+              v-if="!group.items.length"
+              class="empty-category"
+              @click="switchGroup(group.id); addBookmark()"
+            >
+              <Plus :size="28" /><span>添加第一个标签</span>
+            </button>
+          </div>
+        </section>
+      </div>
     </main>
     <div v-if="editing" class="editing-toolbar">
       <GripVertical :size="17" /><span>拖动标签调整顺序</span
