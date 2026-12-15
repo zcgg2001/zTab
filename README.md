@@ -16,9 +16,11 @@ npm run dev
 访问终端显示的本地地址，默认是 `http://127.0.0.1:5173/`。
 
 ```bash
-npm run build                      # TypeScript 检查与正式构建
+npm run build                      # 校验公告、TypeScript 检查与正式构建
+npm run check:announcements        # 校验 public/data/announcements.json
 npm run preview                    # 预览 dist 构建产物
 node scripts/update-live-data.mjs  # 手动刷新热搜和天气数据
+node scripts/announcements.mjs publish <source.json> [target.json]  # 校验并原子替换公告文件
 ```
 
 `dist/` 可以部署到任意静态网站托管。页面本身仍是静态站点；官方站点的当前在线人数由 `workers/presence/` 中的 Cloudflare Worker 和 Durable Object 提供。
@@ -33,6 +35,8 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 
 项目按自定义域名的根路径部署；更换为 `github.io/zTab/` 子路径时，需要同时调整 Vite 的 `base` 和数据中的资源路径。
 
+发布新版时先上传带哈希的资源（含 `workbox-*.js`），再依次更新 `index.html` 和 `sw.js`。首页、`/index.html`、`/sw.js` 和 `/data/announcements.json` 应返回 `Cache-Control: no-cache`。联网时浏览器向服务器校验首页与公告，断网时 PWA 使用与脚本配套的离线副本及上次有效且未过期的公告。切回旧标签页时会检查入口脚本，若有更新，会等弹窗关闭、编辑结束和搜索框清空后自动重载。
+
 ## 已实现
 
 - 6 个分类，258 条网站书签（包含 6 个仅限内网访问的服务）、24 个组件/文件夹，以及 7 个底部快捷入口。
@@ -45,6 +49,7 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 - 壁纸上传、预设背景、遮罩与模糊调节、简约模式、图标间距与快捷栏设置。
 - JSON 备份导出和导入；导出文件包含上传的壁纸，导入前确认替换，无效数据不会覆盖原有数据。
 - 支持安装为 PWA 应用。访问过一次后，断网时也能打开页面，并显示已缓存的图标和数据。
+- 站点通知中心与按需公告条：独立读取 `/data/announcements.json`，支持全部/未读筛选、跨标签页同步已读状态、点击公告定位并高亮书签，修订公告无需重建整站。
 - 图片格式转换、金额大写转换、电子木鱼、随机选餐；AI 卡片打开外部 AI 服务。
 - 手机端底部分类栏，避免原站侧栏遮住内容。桌面端保持参考布局。
 
@@ -52,7 +57,7 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 
 ## 数据和边界
 
-当前版本是可独立运行的前端复刻。书签、待办、笔记和设置保存在当前浏览器 localStorage 的 `academic-navigation:v1` 键中，上传的壁纸保存在 IndexedDB 的 `ztab` 数据库中。清除站点数据会清除这些修改，请通过「数据管理」导出备份。旧版本导出的备份可以直接导入，其中的图片路径会自动改为 WebP。
+当前版本是可独立运行的前端复刻。书签、待办、笔记和设置保存在当前浏览器 localStorage 的 `academic-navigation:v1` 键中，公告已读与横条关闭状态独立保存在 `ztab:announcements:v1` 键中，上传的壁纸保存在 IndexedDB 的 `ztab` 数据库中。清除站点数据会清除这些修改，请通过「数据管理」导出备份。旧版本导出的备份可以直接导入，其中的图片路径会自动改为 WebP。
 
 热搜和天气由 GitHub Actions 每小时生成静态 JSON。页面每 30 分钟重新读取一次，标签页在后台超过 30 分钟后切回时也会立即读取。热搜来自各平台公开网页使用的接口，不是官方开放 API；某个平台抓取失败时，保留它上一次成功的数据，超过 12 小时未更新时卡片会注明更新时间。天气来自 [Open-Meteo](https://open-meteo.com/) 的模型预报，天气详情可以打开中国天气网对应城市的页面。
 
@@ -70,6 +75,9 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 | `src/style.css`                    | 样式、卡片尺寸、响应式断点                       |
 | `src/state.ts`                     | 状态、存储、多标签页同步、导入校验、回收站、计时 |
 | `src/live.ts`                      | 读取热搜和天气数据、天气描述                     |
+| `src/announcements.ts`             | 公告读取、校验、过期筛选、独立已读存储与跨标签同步 |
+| `src/components/AnnouncementBanner.vue` | 搜索框下方单行公告条（A）                    |
+| `src/components/NotificationCenter.vue` | 右上角通知中心浮层/底部抽屉（B）             |
 | `src/lunar.ts`                     | 农历换算                                         |
 | `src/lunarData.ts`                 | 1900–2100 年农历数据表（脚本生成）               |
 | `src/wallpaperStore.ts`            | 上传壁纸的 IndexedDB 存储                        |
@@ -80,9 +88,10 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 | `src/components/SettingsPanel.vue` | 外观、数据管理、项目说明                         |
 | `src/data/navigation.json`         | 默认分类、书签和 Dock 数据                       |
 | `src/data/theme.json`              | 壁纸、Logo 和组件图片路径                        |
-| `public/data/`                     | 热搜和天气数据（脚本生成）                       |
+| `public/data/`                     | 热搜、天气与公开公告数据（`announcements.json`） |
 | `public/assets/reference/`         | 本地图标及壁纸（WebP 和 SVG）                    |
 | `vite.config.ts`                   | 构建分包、PWA 清单与缓存规则                     |
+| `scripts/announcements.mjs`        | 校验并原子发布公告 JSON                          |
 | `scripts/update-live-data.mjs`     | 抓取热搜和天气                                   |
 | `scripts/generate-lunar.mjs`       | 升级 lunar-typescript 后重新生成农历数据表       |
 | `scripts/optimize-images.py`       | 新增图片后转为 WebP 并更新引用（需要 Pillow）    |

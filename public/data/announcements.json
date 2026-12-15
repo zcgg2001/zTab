@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-15T12:00:00+08:00",
+  "items": [
+    {
+      "id": "2026-12-15-priceai",
+      "category": "new_site",
+      "title": "AI 分组新增 PriceAI",
+      "summary": "想比较不同模型的价格？打开 AI 分组，找到 PriceAI。",
+      "bannerText": "AI 分组新增 PriceAI，可查询模型价格",
+      "startsAt": "2026-12-15T00:00:00+08:00",
+      "expiresAt": "2027-01-14T23:59:59+08:00",
+      "surfaces": ["inbox"],
+      "priority": 10,
+      "action": {
+        "type": "bookmark",
+        "label": "前往 AI 分组",
+        "bannerLabel": "去看看",
+        "bookmarkId": "3FF8D1EC-39CA-491F-83C7-1B5CB7E6CEEE",
+        "groupId": "162BFEC4-0D6A-4B84-ADEB-FA1DBACC579E",
+        "fallbackUrl": "https://priceai.cc/",
+        "fallbackName": "PriceAI"
+      }
+    },
+    {
+      "id": "2026-12-14-auto-update",
+      "category": "update",
+      "title": "导航页会自动检查更新",
+      "summary": "联网打开首页或切回标签页时，会检查有没有新版。",
+      "startsAt": "2026-12-14T00:00:00+08:00",
+      "expiresAt": "2027-01-13T23:59:59+08:00",
+      "surfaces": ["inbox"],
+      "priority": 5
+    },
+    {
+      "id": "2026-12-12-search-bookmarks",
+      "category": "tip",
+      "title": "试试直接搜索书签",
+      "summary": "在搜索框里输入名称或网址的一部分，就能找到已收藏的站点。",
+      "startsAt": "2026-12-12T00:00:00+08:00",
+      "expiresAt": "2027-01-11T23:59:59+08:00",
+      "surfaces": ["inbox"],
+      "priority": 1,
+      "action": {
+        "type": "search",
+        "label": "去试试搜索"
+      }
+    }
+  ]
+}

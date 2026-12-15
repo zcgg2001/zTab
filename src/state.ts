@@ -9,8 +9,42 @@ const INTRANET_BASE_CATEGORY_MIGRATION_KEY = `${STORAGE_KEY}:intranet-category-v
 const INTRANET_CATEGORY_MIGRATION_KEY = `${STORAGE_KEY}:intranet-category-v4`;
 const INTRANET_WIDGETS_MIGRATION_KEY = `${STORAGE_KEY}:intranet-widgets-v1`;
 const USTC_SPEEDTEST_MIGRATION_KEY = `${STORAGE_KEY}:ustc-speedtest-v1`;
+const WEATHER_CITY_MIGRATION_KEY = `${STORAGE_KEY}:weather-city-hefei-v1`;
+const EXTERNAL_CATEGORY_MIGRATION_KEY = `${STORAGE_KEY}:external-category-v1`;
+const AI_CATEGORY_MIGRATION_KEY = `${STORAGE_KEY}:ai-category-v1`;
+const AI_BOOKMARKS_MIGRATION_KEY = `${STORAGE_KEY}:ai-bookmarks-v1`;
+const PRICEAI_BOOKMARK_MIGRATION_KEY = `${STORAGE_KEY}:priceai-bookmark-v1`;
 const USTC_SPEEDTEST_ID = 'D30BE3DB-C45D-4908-A093-D0475ED8230A';
 const INTRANET_GROUP_ID = 'FE325EEB-09E3-4457-B7C2-052BD7A4A75B';
+const EXTERNAL_GROUP_ID = '38B0A0D7-0C8C-40C3-8C16-3D69A69D5EEA';
+const CLOUDREVE_BOOKMARK_ID = 'ECE5E210-9B8D-4A08-835A-4864026786B2';
+const AI_GROUP_ID = '162BFEC4-0D6A-4B84-ADEB-FA1DBACC579E';
+const PRICEAI_BOOKMARK_ID = '3FF8D1EC-39CA-491F-83C7-1B5CB7E6CEEE';
+const DEFAULT_BOOKMARK_RENAMES = [
+  {
+    key: `${STORAGE_KEY}:model-fingerprint-name-v1`,
+    bookmarkId: 'C964B0EC-131F-43A8-88A7-8FEEAFEF0798',
+    previousName: 'Dubias',
+  },
+  {
+    key: `${STORAGE_KEY}:gpt-image-name-v1`,
+    bookmarkId: '7E392C3B-E693-4207-9EAA-739C06FE6BA9',
+    previousName: 'ChatGPT2API',
+    previousTips: 'ChatGPT2API 接口服务，仅限内网环境访问。',
+  },
+];
+const DEFAULT_BOOKMARK_ADDITIONS = [
+  {
+    key: `${STORAGE_KEY}:kanju-bookmark-v1`,
+    groupId: 'B4E8C7E6-A5EF-4044-9911-8AC8B61ACB02',
+    bookmarkId: '57BCD934-5CD4-4587-9939-ADC5C6FCF854',
+  },
+  {
+    key: `${STORAGE_KEY}:ai4s-bookmark-v1`,
+    groupId: INTRANET_GROUP_ID,
+    bookmarkId: '803C9274-D33A-42BA-832C-D518033325B5',
+  },
+];
 const INTRANET_BOOKMARK_IDS = new Set([
   'C7BAC1FA-BE5B-41FA-AC99-638788B58844',
   'A0D93CF0-6A9F-4F7F-BCBC-1E63C1A26220',
@@ -24,7 +58,8 @@ const NEW_INTRANET_BOOKMARK_IDS = new Set([
   '4AB18DC2-E822-47F1-83E2-B806F829A4F0',
   '7E392C3B-E693-4207-9EAA-739C06FE6BA9',
 ]);
-export const DEFAULT_CITY = '101010100';
+const PREVIOUS_DEFAULT_CITY = '101010100';
+export const DEFAULT_CITY = '101220101';
 export const toast = ref('');
 let toastTimer: ReturnType<typeof setTimeout>;
 export function notify(message: string) {
@@ -64,6 +99,13 @@ export function safeUrl(value: string, allowInternal = false): boolean {
     return ['http:', 'https:'].includes(new URL(value).protocol);
   } catch {
     return false;
+  }
+}
+function bookmarkUrlKey(url?: string) {
+  try {
+    return url ? new URL(url).href.replace(/\/$/, '') : undefined;
+  } catch {
+    return undefined;
   }
 }
 function validImage(value: unknown): value is string {
@@ -391,6 +433,182 @@ export async function initState() {
     }
   } catch {
     // A later load can retry this idempotent replacement.
+  }
+  try {
+    if (localStorage.getItem(WEATHER_CITY_MIGRATION_KEY) !== 'done') {
+      if (state.preferences.city === PREVIOUS_DEFAULT_CITY) {
+        state.preferences.city = DEFAULT_CITY;
+        storageDirty = true;
+        flushStorage();
+      }
+      if (!storageDirty) localStorage.setItem(WEATHER_CITY_MIGRATION_KEY, 'done');
+    }
+  } catch {
+    // A later load can retry the migration if browser storage is unavailable.
+  }
+  try {
+    if (localStorage.getItem(EXTERNAL_CATEGORY_MIGRATION_KEY) !== 'done') {
+      if (restored) {
+        const { default: navigation } = await import('./data/navigation.json');
+        const defaults = navigation.links as Bookmark[];
+        const defaultGroup = defaults.find((item) => item.id === EXTERNAL_GROUP_ID);
+        const bookmark = defaults.find((item) => item.id === CLOUDREVE_BOOKMARK_ID);
+        if (defaultGroup && bookmark?.url) {
+          const existingGroup =
+            groups.value.find((item) => item.id === EXTERNAL_GROUP_ID) ??
+            groups.value.find((item) => item.name === defaultGroup.name);
+          const group = existingGroup ?? {
+            ...defaultGroup,
+            sort: (groups.value.at(-1)?.sort ?? -1) + 1,
+          };
+          if (!existingGroup) {
+            state.links.push(group);
+            storageDirty = true;
+          }
+          const url = bookmark.url.replace(/\/$/, '');
+          const exists = [...state.links, ...state.trash].some(
+            (item) =>
+              item.id === bookmark.id ||
+              (item.pageGroup === group.id && item.url?.replace(/\/$/, '') === url),
+          );
+          if (!exists) {
+            state.links.push({ ...bookmark, pageGroup: group.id });
+            storageDirty = true;
+          }
+          flushStorage();
+        }
+      }
+      if (!storageDirty) localStorage.setItem(EXTERNAL_CATEGORY_MIGRATION_KEY, 'done');
+    }
+  } catch {
+    // A later load can retry without replacing any saved categories or bookmarks.
+  }
+  try {
+    const needsCategory = localStorage.getItem(AI_CATEGORY_MIGRATION_KEY) !== 'done';
+    const needsBookmarks = localStorage.getItem(AI_BOOKMARKS_MIGRATION_KEY) !== 'done';
+    const needsPriceAi = localStorage.getItem(PRICEAI_BOOKMARK_MIGRATION_KEY) !== 'done';
+    if (needsCategory || needsBookmarks || needsPriceAi) {
+      if (restored) {
+        const { default: navigation } = await import('./data/navigation.json');
+        const defaults = navigation.links as Bookmark[];
+        const defaultGroup = defaults.find((item) => item.id === AI_GROUP_ID);
+        if (defaultGroup) {
+          const orderedGroups = groups.value;
+          const existingGroup =
+            orderedGroups.find((group) => group.id === AI_GROUP_ID) ??
+            orderedGroups.find((group) => group.name.trim().toLowerCase() === 'ai');
+          const aiGroup = existingGroup ?? { ...defaultGroup };
+          if (
+            !existingGroup ||
+            (needsCategory && orderedGroups[defaultGroup.sort]?.id !== aiGroup.id)
+          ) {
+            const newOrder = orderedGroups.filter((group) => group.id !== existingGroup?.id);
+            newOrder.splice(defaultGroup.sort, 0, aiGroup);
+            newOrder.forEach((group, index) => {
+              group.sort = index;
+            });
+            if (!existingGroup) state.links.push(aiGroup);
+            storageDirty = true;
+          }
+          if (needsBookmarks || needsPriceAi) {
+            const current = state.links.filter((item) => item.pageGroup === aiGroup.id && !item.pid);
+            const saved = [...state.links, ...state.trash];
+            let sort = Math.max(-1, ...current.map((item) => item.sort)) + 1;
+            for (const bookmark of defaults) {
+              if (bookmark.type !== 'icon' || bookmark.pageGroup !== AI_GROUP_ID || !bookmark.url)
+                continue;
+              const needsBookmark = bookmark.id === PRICEAI_BOOKMARK_ID ? needsPriceAi : needsBookmarks;
+              if (!needsBookmark) continue;
+              const url = bookmark.url.replace(/\/$/, '');
+              const exists = saved.some(
+                (item) =>
+                  item.id === bookmark.id ||
+                  (item.pageGroup === aiGroup.id && item.url?.replace(/\/$/, '') === url),
+              );
+              if (exists) continue;
+              state.links.push({ ...bookmark, pageGroup: aiGroup.id, sort });
+              sort += 1;
+              storageDirty = true;
+            }
+          }
+          flushStorage();
+        }
+      }
+      if (!storageDirty) {
+        if (needsCategory) localStorage.setItem(AI_CATEGORY_MIGRATION_KEY, 'done');
+        if (needsBookmarks) localStorage.setItem(AI_BOOKMARKS_MIGRATION_KEY, 'done');
+        if (needsPriceAi) localStorage.setItem(PRICEAI_BOOKMARK_MIGRATION_KEY, 'done');
+      }
+    }
+  } catch {
+    // A later load can retry the AI navigation migration if browser storage is unavailable.
+  }
+  try {
+    const pendingRenames = DEFAULT_BOOKMARK_RENAMES.filter(
+      ({ key }) => localStorage.getItem(key) !== 'done',
+    );
+    if (restored && pendingRenames.length) {
+      const { default: navigation } = await import('./data/navigation.json');
+      const defaults = navigation.links as Bookmark[];
+      const saved = [...state.links, ...state.trash];
+      for (const { bookmarkId, previousName, previousTips } of pendingRenames) {
+        const replacement = defaults.find((item) => item.id === bookmarkId);
+        const url = bookmarkUrlKey(replacement?.url);
+        if (!replacement || !url) continue;
+        const bookmark = saved.find(
+          (item) =>
+            item.id === bookmarkId &&
+            item.name === previousName &&
+            bookmarkUrlKey(item.url) === url,
+        );
+        if (!bookmark) continue;
+        bookmark.name = replacement.name;
+        if (previousTips && bookmark.tips === previousTips) bookmark.tips = replacement.tips;
+        storageDirty = true;
+      }
+      flushStorage();
+    }
+    if (!storageDirty) {
+      for (const { key } of pendingRenames) localStorage.setItem(key, 'done');
+    }
+  } catch {
+    // A later load can retry the bookmark rename if browser storage is unavailable.
+  }
+  try {
+    const pendingAdditions = DEFAULT_BOOKMARK_ADDITIONS.filter(
+      ({ key }) => localStorage.getItem(key) !== 'done',
+    );
+    if (restored && pendingAdditions.length) {
+      const { default: navigation } = await import('./data/navigation.json');
+      const defaults = navigation.links as Bookmark[];
+      for (const { groupId, bookmarkId } of pendingAdditions) {
+        const defaultGroup = defaults.find((item) => item.id === groupId);
+        const bookmark = defaults.find((item) => item.id === bookmarkId);
+        const url = bookmarkUrlKey(bookmark?.url);
+        if (!defaultGroup || !bookmark || !url) continue;
+        const existingGroup =
+          groups.value.find((group) => group.id === groupId) ??
+          groups.value.find((group) => group.name === defaultGroup.name);
+        const group = existingGroup ?? { ...defaultGroup };
+        const exists = [...state.links, ...state.trash].some(
+          (item) =>
+            item.id === bookmark.id ||
+            (item.pageGroup === group.id && bookmarkUrlKey(item.url) === url),
+        );
+        if (exists) continue;
+        const current = state.links.filter((item) => item.pageGroup === group.id && !item.pid);
+        const sort = Math.max(-1, ...current.map((item) => item.sort)) + 1;
+        if (!existingGroup) state.links.push(group);
+        state.links.push({ ...bookmark, pageGroup: group.id, sort });
+        storageDirty = true;
+      }
+      flushStorage();
+    }
+    if (!storageDirty) {
+      for (const { key } of pendingAdditions) localStorage.setItem(key, 'done');
+    }
+  } catch {
+    // A later load can retry the bookmark addition if browser storage is unavailable.
   }
   stopPersistence = watch(
     state,

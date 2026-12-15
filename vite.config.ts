@@ -3,12 +3,14 @@ import vue from '@vitejs/plugin-vue';
 import { VitePWA } from 'vite-plugin-pwa';
 import theme from './src/data/theme.json';
 
+const offlineEntry = 'index.html?offline';
+
 export default defineConfig({
   plugins: [
     vue(),
     VitePWA({
       registerType: 'autoUpdate',
-      injectRegister: 'script-defer',
+      injectRegister: 'inline',
       manifest: {
         name: 'ZTab',
         short_name: 'ZTab',
@@ -31,16 +33,36 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Data files change every hour and are cached at runtime, so the precache list stays
-        // the same between data-only deploys and open pages are not asked to update.
-        // Manifest icons are added by the plugin.
+        // Keep the HTML paired with its precached chunks for offline use only.
+        // A precache entry named index.html would also intercept online visits to /.
         globPatterns: ['*.{html,js,svg}', 'assets/*.{js,css}', theme.wallpaper.slice(1)],
-        // A new version takes over open tabs right away. Tabs that still run the old
-        // version reload when a removed script file fails to load (see src/main.ts).
+        manifestTransforms: [
+          (entries) => ({
+            manifest: entries.map((entry) =>
+              entry.url === 'index.html' ? { ...entry, url: offlineEntry } : entry,
+            ),
+          }),
+        ],
         skipWaiting: true,
         clientsClaim: true,
-        navigateFallbackDenylist: [/^\/assets\//, /^\/data\//],
+        navigateFallback: null,
         runtimeCaching: [
+          {
+            urlPattern: ({ request, sameOrigin, url }) =>
+              sameOrigin &&
+              request.mode === 'navigate' &&
+              !url.pathname.startsWith('/assets/') &&
+              !url.pathname.startsWith('/data/'),
+            handler: 'NetworkOnly',
+            options: {
+              // Workbox ignores fetchOptions on navigations. Revalidate even if the
+              // browser stored the page before the server sent Cache-Control.
+              plugins: [{
+                requestWillFetch: async ({ request }) => new Request(request, { cache: 'no-cache' }),
+              }],
+              precacheFallback: { fallbackURL: offlineEntry },
+            },
+          },
           {
             urlPattern: ({ url, sameOrigin }) =>
               sameOrigin && url.pathname.startsWith('/assets/reference/'),
@@ -48,6 +70,33 @@ export default defineConfig({
             options: {
               cacheName: 'ztab-images',
               expiration: { maxEntries: 400, maxAgeSeconds: 30 * 24 * 60 * 60 },
+            },
+          },
+          {
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && url.pathname === '/data/announcements.json',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'ztab-announcements',
+              networkTimeoutSeconds: 3,
+              expiration: { maxEntries: 2 },
+              plugins: [
+                {
+                  requestWillFetch: async ({ request }) =>
+                    new Request(request, { cache: 'no-cache' }),
+                  cacheWillUpdate: async ({ response }) => {
+                    if (!response || response.status !== 200) return null;
+                    try {
+                      const data = await response.clone().json();
+                      return data && data.version === 1 && Array.isArray(data.items)
+                        ? response
+                        : null;
+                    } catch {
+                      return null;
+                    }
+                  },
+                },
+              ],
             },
           },
           {

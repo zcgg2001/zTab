@@ -492,11 +492,109 @@
       "bgColor": "rgb(255, 255, 255)"
     },
     {
+      "id": "162BFEC4-0D6A-4B84-ADEB-FA1DBACC579E",
+      "name": "AI",
+      "type": "pageGroup",
+      "src": "/assets/reference/f8b2ee8a35979086.webp",
+      "sort": 2
+    },
+    {
+      "id": "9BEA1ECA-A730-4E5F-869A-BBCC741456F9",
+      "name": "LINUX DO",
+      "type": "icon",
+      "size": "1x1",
+      "src": "https://cdn3.ldstatic.com/optimized/4X/c/c/d/ccd8c210609d498cbeb3d5201d4c259348447562_2_32x32.png",
+      "url": "https://linux.do/",
+      "sort": 0,
+      "pageGroup": "162BFEC4-0D6A-4B84-ADEB-FA1DBACC579E",
+      "pid": null,
+      "tips": "linux.do",
+      "bgColor": "#fff"
+    },
+    {
+      "id": "920C462F-A48A-4179-96FF-A18C7BC3CB2E",
+      "name": "烧饼社区",
+      "type": "icon",
+      "size": "1x1",
+      "src": "https://linux.sb/app/assets/index.svg",
+      "url": "https://linux.sb/",
+      "sort": 1,
+      "pageGroup": "162BFEC4-0D6A-4B84-ADEB-FA1DBACC579E",
+      "pid": null,
+      "tips": "linux.sb",
+      "bgColor": "#fff"
+    },
+    {
+      "id": "38BBF418-7984-4849-9BD8-B297AE210F1D",
+      "name": "NodeLoc",
+      "type": "icon",
+      "size": "1x1",
+      "src": "https://www.nodeloc.com/static/favicon.svg",
+      "url": "https://www.nodeloc.com/",
+      "sort": 2,
+      "pageGroup": "162BFEC4-0D6A-4B84-ADEB-FA1DBACC579E",
+      "pid": null,
+      "tips": "www.nodeloc.com",
+      "bgColor": "#fff"
+    },
+    {
+      "id": "FEDA175D-C718-46DA-A13F-F42A18CE9772",
+      "name": "Lolia FRP",
+      "type": "icon",
+      "size": "1x1",
+      "src": "https://dash.lolia.link/favicon.ico",
+      "url": "https://dash.lolia.link/",
+      "sort": 3,
+      "pageGroup": "162BFEC4-0D6A-4B84-ADEB-FA1DBACC579E",
+      "pid": null,
+      "tips": "dash.lolia.link",
+      "bgColor": "#fff"
+    },
+    {
+      "id": "C964B0EC-131F-43A8-88A7-8FEEAFEF0798",
+      "name": "模型指纹检测",
+      "type": "icon",
+      "size": "1x1",
+      "src": "https://lm.ikale.io/assets/favicon-36f3f147.ico",
+      "url": "https://lm.ikale.io/",
+      "sort": 4,
+      "pageGroup": "162BFEC4-0D6A-4B84-ADEB-FA1DBACC579E",
+      "pid": null,
+      "tips": "lm.ikale.io",
+      "bgColor": "#fff"
+    },
+    {
+      "id": "7A2C4580-7EA7-4150-9518-05EAA680F902",
+      "name": "白嫖",
+      "type": "icon",
+      "size": "1x1",
+      "src": "https://baipiao.org/favicon.png",
+      "url": "https://baipiao.org/",
+      "sort": 5,
+      "pageGroup": "162BFEC4-0D6A-4B84-ADEB-FA1DBACC579E",
+      "pid": null,
+      "tips": "baipiao.org",
+      "bgColor": "#fff"
+    },
+    {
+      "id": "3FF8D1EC-39CA-491F-83C7-1B5CB7E6CEEE",
+      "name": "PriceAI",
+      "type": "icon",
+      "size": "1x1",
+      "src": "https://priceai.cc/icon.svg",
+      "url": "https://priceai.cc/",
+      "sort": 6,
+      "pageGroup": "162BFEC4-0D6A-4B84-ADEB-FA1DBACC579E",
+      "pid": null,
+      "tips": "AI 订阅与 API 比价",
+      "bgColor": "#fff"
+    },
+    {
       "id": "0FD37073-8181-4DBE-B64C-FDABC53A2EFB",
       "name": "常用",
       "type": "pageGroup",
       "src": "/assets/reference/f369ec75c20481c4.svg",
-      "sort": 2
+      "sort": 3
     },
     {
       "id": "2DF563E7-A816-4CE0-A7CE-D16D2187D04C",
@@ -724,7 +822,7 @@
       "name": "娱乐",
       "type": "pageGroup",
       "src": "/assets/reference/5305d44a5929c199.svg",
-      "sort": 3
+      "sort": 4
     },
     {
       "id": "1FCD6462-D8CE-44C5-A1D4-F2C2D8917F76",
@@ -964,7 +1062,7 @@
       "name": "学术",
       "type": "pageGroup",
       "src": "/assets/reference/83480949223434ea.svg",
-      "sort": 4
+      "sort": 5
     },
     {
       "id": "E63BC188-9790-4458-8B9D-D6F08DF5B314",
@@ -3607,11 +3705,24 @@
       "bgColor": "rgb(250, 99, 110)"
     },
     {
+      "id": "57BCD934-5CD4-4587-9939-ADC5C6FCF854",
+      "name": "看剧AI",
+      "type": "icon",
+      "size": "1x1",
+      "src": "https://kanju25.com/assets/dianyingtiantang-icon.png?v=20260819-kanju",
+      "url": "https://kanju25.com/",
+      "sort": 100000,
+      "pageGroup": "B4E8C7E6-A5EF-4044-9911-8AC8B61ACB02",
+      "pid": null,
+      "tips": "看剧AI · kanju25.com",
+      "bgColor": "#fff"
+    },
+    {
       "id": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
       "name": "内网",
       "type": "pageGroup",
       "src": "/assets/reference/e814f00dedb746f9.svg",
-      "sort": 5
+      "sort": 6
     },
     {
       "id": "C7BAC1FA-BE5B-41FA-AC99-638788B58844",
@@ -3680,7 +3791,7 @@
     },
     {
       "id": "7E392C3B-E693-4207-9EAA-739C06FE6BA9",
-      "name": "ChatGPT2API",
+      "name": "gpt生图",
       "type": "icon",
       "size": "1x1",
       "src": "/assets/reference/66c0334089167773.webp",
@@ -3688,7 +3799,7 @@
       "sort": 5,
       "pageGroup": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
       "pid": null,
-      "tips": "ChatGPT2API 接口服务，仅限内网环境访问。",
+      "tips": "gpt生图，仅限内网环境访问。",
       "bgColor": "#fff"
     },
     {
@@ -3718,6 +3829,38 @@
       "component": "plugins",
       "name_en": "intranetStatus",
       "tips": "检测内网服务是否有网络响应"
+    },
+    {
+      "id": "803C9274-D33A-42BA-832C-D518033325B5",
+      "name": "AI4S 科研平台",
+      "type": "icon",
+      "size": "1x1",
+      "src": "/assets/reference/f8b2ee8a35979086.webp",
+      "url": "http://36.134.85.243:38081/#/login",
+      "sort": 8,
+      "pageGroup": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
+      "pid": null,
+      "tips": "AI4S科研一体化平台",
+      "bgColor": "#fff"
+    },
+    {
+      "id": "38B0A0D7-0C8C-40C3-8C16-3D69A69D5EEA",
+      "name": "外网",
+      "type": "pageGroup",
+      "sort": 7
+    },
+    {
+      "id": "ECE5E210-9B8D-4A08-835A-4864026786B2",
+      "name": "Cloudreve",
+      "type": "icon",
+      "size": "1x1",
+      "src": "https://clouds.505zc.me/static/img/favicon.ico",
+      "url": "https://clouds.505zc.me/",
+      "sort": 0,
+      "pageGroup": "38B0A0D7-0C8C-40C3-8C16-3D69A69D5EEA",
+      "pid": null,
+      "tips": "clouds.505zc.me",
+      "bgColor": "#fff"
     }
   ],
   "dock": [

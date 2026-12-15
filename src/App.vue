@@ -35,6 +35,14 @@ import {
   isStoredWallpaper,
 } from './state';
 import { cityWeather, feeds, startLiveData } from './live';
+import {
+  activeBanner,
+  dismissAnnouncementBanner,
+  markAnnouncementRead,
+  startAnnouncements,
+  type Announcement,
+} from './announcements';
+import { usePageUpdates } from './pageUpdates';
 import { loadWallpaper } from './wallpaperStore';
 import type { Bookmark } from './types';
 import theme from './data/theme.json';
@@ -43,6 +51,8 @@ import IntranetCard from './components/IntranetCard.vue';
 import DailyVisits from './components/DailyVisits.vue';
 import OnlineVisitors from './components/OnlineVisitors.vue';
 import Modal from './components/Modal.vue';
+import AnnouncementBanner from './components/AnnouncementBanner.vue';
+import NotificationCenter from './components/NotificationCenter.vue';
 import { recordRecent } from './widgets/recentOpened';
 const SettingsPanel = defineAsyncComponent(() => import('./components/SettingsPanel.vue'));
 const UtilityPanel = defineAsyncComponent(() => import('./components/UtilityPanel.vue'));
@@ -64,6 +74,43 @@ const query = ref('');
 const searchFocused = ref(false);
 const engineMenu = ref(false);
 const context = ref<{ x: number; y: number } | null>(null);
+const noticeOpen = ref(false);
+const focusedNoticeId = ref('');
+const highlightedBookmarkId = ref('');
+const highlightedGroupId = ref('');
+let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+const bannerVisible = computed(() =>
+  Boolean(
+    activeBanner.value &&
+      !zen.value &&
+      !editing.value &&
+      !modal.value &&
+      !engineMenu.value &&
+      !searchFocused.value &&
+      !query.value.trim(),
+  ),
+);
+watch(modal, (openModal) => {
+  if (openModal) noticeOpen.value = false;
+});
+watch(noticeOpen, (open) => {
+  if (open) {
+    context.value = null;
+    engineMenu.value = false;
+  } else {
+    focusedNoticeId.value = '';
+  }
+});
+usePageUpdates(() =>
+  Boolean(
+    modal.value ||
+      editing.value ||
+      searchFocused.value ||
+      query.value ||
+      context.value ||
+      noticeOpen.value,
+  ),
+);
 const engines = [
   { id: 'metaso', name: '秘塔 AI', letter: 'M', color: '#2861da', url: 'https://metaso.cn/?q=' },
   { id: 'baidu', name: '百度', letter: '百', color: '#346cf9', url: 'https://www.baidu.com/s?wd=' },
@@ -372,7 +419,7 @@ const categoryIcon = ref('');
 function addCategory(item?: Bookmark) {
   selected.value = item || null;
   categoryName.value = item?.name || '';
-  categoryIcon.value = item?.src || groups.value[0]?.src || '';
+  categoryIcon.value = (item ? item.src : groups.value[0]?.src) ?? '';
   modal.value = 'category';
 }
 function saveCategory() {
@@ -441,6 +488,191 @@ function showContext(event: MouseEvent) {
     y: Math.min(event.clientY, innerHeight - 240),
   };
 }
+function triggerHighlight(bookmarkId: string, groupId = '') {
+  clearTimeout(highlightTimer);
+  highlightedBookmarkId.value = bookmarkId;
+  highlightedGroupId.value = groupId;
+  highlightTimer = setTimeout(() => {
+    highlightedBookmarkId.value = '';
+    highlightedGroupId.value = '';
+  }, 3800);
+}
+function scrollWorkspaceToGroup(id: string, behavior: ScrollBehavior = 'smooth') {
+  const section = [
+    ...(workspace.value?.querySelectorAll<HTMLElement>('.bookmark-group') ?? []),
+  ].find((item) => item.dataset.groupId === id);
+  if (section && workspace.value) {
+    workspace.value.scrollTo({ top: section.offsetTop, behavior });
+  }
+  return section;
+}
+function scrollGroupNavIntoView(groupId: string) {
+  const navBtn = [
+    ...document.querySelectorAll<HTMLElement>('.group-navigation [data-nav-group-id]'),
+  ].find((el) => el.dataset.navGroupId === groupId);
+  navBtn?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+}
+function openNoticeInPanel(id: string) {
+  modal.value = '';
+  context.value = null;
+  engineMenu.value = false;
+  focusedNoticeId.value = id;
+  noticeOpen.value = true;
+}
+function locateGroupFromAnnouncement(announcement: Announcement) {
+  const action = announcement.action;
+  const groupId =
+    action?.type === 'group' || action?.type === 'bookmark' ? action.groupId : undefined;
+  const group = groupId ? groups.value.find((item) => item.id === groupId) : undefined;
+  if (!group) {
+    notify('当前页面未找到该分类');
+    return;
+  }
+  zen.value = false;
+  editing.value = false;
+  context.value = null;
+  modal.value = '';
+  noticeOpen.value = false;
+  activeGroup.value = group.id;
+  triggerHighlight('', group.id);
+  void nextTick(() => {
+    scrollWorkspaceToGroup(group.id, 'auto');
+    scrollGroupNavIntoView(group.id);
+  });
+  notify(`已切换到「${group.name}」分组`);
+}
+function locateBookmarkFromAnnouncement(
+  announcement: Announcement,
+  options: { openPanelOnMissing?: boolean } = {},
+) {
+  const action = announcement.action;
+  if (!action || action.type !== 'bookmark') return;
+
+  const target = state.links.find(
+    (item) => item.id === action.bookmarkId && item.type !== 'pageGroup',
+  );
+  if (!target) {
+    if (options.openPanelOnMissing) {
+      openNoticeInPanel(announcement.id);
+    } else {
+      notify('当前页面未找到该书签');
+    }
+    return;
+  }
+
+  zen.value = false;
+  editing.value = false;
+  context.value = null;
+  noticeOpen.value = false;
+
+  if (target.pid) {
+    let rootFolder = state.links.find((item) => item.id === target.pid);
+    const seen = new Set<string>();
+    while (rootFolder?.pid && !seen.has(rootFolder.id)) {
+      seen.add(rootFolder.id);
+      const parent = state.links.find((item) => item.id === rootFolder!.pid);
+      if (!parent) break;
+      rootFolder = parent;
+    }
+    if (rootFolder) {
+      if (rootFolder.pageGroup) {
+        activeGroup.value = rootFolder.pageGroup;
+        void nextTick(() => scrollWorkspaceToGroup(rootFolder!.pageGroup!, 'auto'));
+      }
+      selected.value = rootFolder;
+      modal.value = 'folder';
+      triggerHighlight(target.id, rootFolder.pageGroup || '');
+      void nextTick(() => {
+        const folderItem = [
+          ...document.querySelectorAll<HTMLElement>('[data-folder-item-id]'),
+        ].find((el) => el.dataset.folderItemId === target.id);
+        folderItem?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+        folderItem?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+      });
+      notify(`已在文件夹「${rootFolder.name}」中定位到「${target.name}」`);
+      return;
+    }
+  }
+
+  modal.value = '';
+  const targetGroupId = target.pageGroup || action.groupId || activeGroup.value;
+  activeGroup.value = targetGroupId;
+  triggerHighlight(target.id, targetGroupId);
+  void nextTick(() => {
+    const section = scrollWorkspaceToGroup(targetGroupId, 'auto');
+    scrollGroupNavIntoView(targetGroupId);
+    const tile = section
+      ? [...section.querySelectorAll<HTMLElement>('.nav-tile')].find(
+          (el) => el.dataset.id === target.id,
+        )
+      : undefined;
+    if (section && tile) {
+      const tileRect = tile.getBoundingClientRect();
+      const sectionRect = section.getBoundingClientRect();
+      const relativeTop = tileRect.top - sectionRect.top + section.scrollTop;
+      const targetTop = Math.max(
+        0,
+        relativeTop - Math.round((section.clientHeight - tileRect.height) / 2),
+      );
+      section.scrollTo({ top: targetTop, behavior: 'smooth' });
+      tile.querySelector<HTMLButtonElement>('.tile-button')?.focus({ preventScroll: true });
+    }
+  });
+
+  const groupName = groups.value.find((group) => group.id === targetGroupId)?.name;
+  if (action.groupId && targetGroupId !== action.groupId && groupName) {
+    notify(`已在「${groupName}」分组定位到「${target.name}」`);
+  } else {
+    notify(`已定位到「${target.name}」`);
+  }
+}
+function focusSearchFromAnnouncement() {
+  modal.value = '';
+  context.value = null;
+  engineMenu.value = false;
+  noticeOpen.value = false;
+  void nextTick(() => {
+    const input = searchInput.value;
+    if (!input) return;
+    input.focus();
+    const len = input.value.length;
+    try {
+      input.setSelectionRange(len, len);
+    } catch {
+      // Ignore selection range errors on unsupported input states.
+    }
+    searchFocused.value = true;
+  });
+}
+function openTrashFromAnnouncement() {
+  noticeOpen.value = false;
+  modal.value = 'trash';
+}
+function handleBannerAction(announcement: Announcement) {
+  markAnnouncementRead(announcement.id);
+  const action = announcement.action;
+  if (!action || action.type === 'details') {
+    openNoticeInPanel(announcement.id);
+    return;
+  }
+  switch (action.type) {
+    case 'bookmark':
+      locateBookmarkFromAnnouncement(announcement, { openPanelOnMissing: true });
+      return;
+    case 'group':
+      locateGroupFromAnnouncement(announcement);
+      return;
+    case 'search':
+      focusSearchFromAnnouncement();
+      return;
+    case 'url':
+      openLink(action.url);
+      return;
+  }
+}
+function handleBannerDismiss(announcement: Announcement) {
+  dismissAnnouncementBanner(announcement.id);
+}
 function keydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     context.value = null;
@@ -452,7 +684,8 @@ function keydown(event: KeyboardEvent) {
   if (
     event.key === '/' &&
     !['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) &&
-    !modal.value
+    !modal.value &&
+    !noticeOpen.value
   ) {
     event.preventDefault();
     searchInput.value?.focus();
@@ -463,15 +696,19 @@ function clickAway() {
   engineMenu.value = false;
 }
 let stopLiveData: (() => void) | undefined;
+let stopAnnouncements: (() => void) | undefined;
 onMounted(() => {
   window.addEventListener('keydown', keydown);
   window.addEventListener('click', clickAway);
   stopLiveData = startLiveData();
+  stopAnnouncements = startAnnouncements();
 });
 onUnmounted(() => {
+  clearTimeout(highlightTimer);
   window.removeEventListener('keydown', keydown);
   window.removeEventListener('click', clickAway);
   stopLiveData?.();
+  stopAnnouncements?.();
   if (wallpaperObjectUrl) URL.revokeObjectURL(wallpaperObjectUrl);
 });
 function imported() {
@@ -482,7 +719,11 @@ function imported() {
 <template>
   <div
     class="navigation-app"
-    :class="{ zen, 'without-dock': !state.preferences.showDock }"
+    :class="{
+      zen,
+      'without-dock': !state.preferences.showDock,
+      'has-announcement-banner': bannerVisible,
+    }"
     :style="cssVars"
     @contextmenu.self.prevent="showContext"
   >
@@ -503,13 +744,19 @@ function imported() {
         <button
           v-for="group in groups"
           :key="group.id"
-          :class="{ active: activeGroup === group.id }"
+          :data-nav-group-id="group.id"
+          :class="{
+            active: activeGroup === group.id,
+            'group-cue': highlightedGroupId === group.id,
+          }"
           :aria-current="activeGroup === group.id ? 'page' : undefined"
           :title="group.name"
           @click="switchGroup(group.id)"
           @contextmenu.prevent="addCategory(group)"
         >
-          <img :src="group.src" alt="" /><span>{{ group.name }}</span></button
+          <img v-if="group.src" :src="group.src" alt="" />
+          <Globe2 v-else :size="24" :stroke-width="1.6" aria-hidden="true" />
+          <span>{{ group.name }}</span></button
         ><button class="add-category" aria-label="添加分类" @click="addCategory()">
           <Plus :size="28" :stroke-width="1.5" />
         </button>
@@ -518,8 +765,15 @@ function imported() {
         <Settings :size="23" :stroke-width="1.5" />
       </button>
     </aside>
-    <div class="top-actions">
-      <button
+    <div class="top-actions" :class="{ 'notice-open': noticeOpen }">
+      <NotificationCenter
+        v-model:open="noticeOpen"
+        :focused-id="focusedNoticeId"
+        @locate-bookmark="locateBookmarkFromAnnouncement"
+        @locate-group="locateGroupFromAnnouncement"
+        @focus-search="focusSearchFromAnnouncement"
+        @open-trash="openTrashFromAnnouncement"
+      /><button
         class="icon-button"
         title="本地数据与备份"
         aria-label="数据管理"
@@ -636,6 +890,12 @@ function imported() {
             </button>
           </div>
         </div>
+        <AnnouncementBanner
+          :announcement="activeBanner"
+          :visible="bannerVisible"
+          @action="handleBannerAction"
+          @dismiss="handleBannerDismiss"
+        />
       </header>
       <div
         ref="workspace"
@@ -660,6 +920,7 @@ function imported() {
               :key="item.id"
               :item="item"
               :editing="editing"
+              :highlighted="highlightedBookmarkId === item.id"
               @activate="activate"
               @edit="editBookmark"
               @remove="removeBookmark"
@@ -761,7 +1022,13 @@ function imported() {
           </div>
         </div>
         <div class="folder-links">
-          <div v-for="item in folderItems" :key="item.id" class="folder-link">
+          <div
+            v-for="item in folderItems"
+            :key="item.id"
+            class="folder-link"
+            :class="{ 'notice-highlighted': highlightedBookmarkId === item.id }"
+            :data-folder-item-id="item.id"
+          >
             <button @click="activate(item)" :title="item.tips">
               <img :src="item.src || '/favicon.svg'" alt="" /><span>{{ item.name }}</span></button
             ><button

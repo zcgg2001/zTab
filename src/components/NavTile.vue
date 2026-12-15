@@ -5,7 +5,7 @@ import { childrenOf, state } from '../state';
 import type { Bookmark } from '../types';
 import FolderPreview from './FolderPreview.vue';
 import WidgetCard from './WidgetCard.vue';
-const props = defineProps<{ item: Bookmark; editing?: boolean }>();
+const props = defineProps<{ item: Bookmark; editing?: boolean; highlighted?: boolean }>();
 const emit = defineEmits<{
   activate: [item: Bookmark];
   edit: [item: Bookmark];
@@ -36,7 +36,7 @@ function drop(event: DragEvent) {
 <template>
   <article
     class="nav-tile"
-    :class="[`tile-${size}`, { editing }]"
+    :class="[`tile-${size}`, { editing, 'notice-highlighted': highlighted }]"
     :style="style"
     :data-id="item.id"
     :data-name="item.name"

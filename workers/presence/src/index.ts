@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 
 const ACTIVE_WINDOW_MS = 90_000;
 const MAX_ACTIVE_SESSIONS = 10_000;
-const ALLOWED_ORIGINS = new Set(['https://ztab.505zc.me']);
+const ALLOWED_ORIGINS = new Set(['https://ctab.505zc.me', 'https://ztab.505zc.me']);
 
 interface Env {
   PRESENCE: DurableObjectNamespace<Presence>;
