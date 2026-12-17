@@ -54,6 +54,11 @@ const DEFAULT_BOOKMARK_ADDITIONS = [
     groupId: INTRANET_GROUP_ID,
     bookmarkId: '5D6545FA-9080-4295-8050-037A8EC799B8',
   },
+  {
+    key: `${STORAGE_KEY}:osca-ocloud-bookmark-v1`,
+    groupId: '1CDE5718-B439-478C-8ADE-B27F86A93867',
+    bookmarkId: 'A7D0A298-9E71-44F8-B47A-627104E3FBDE',
+  },
 ];
 const INTRANET_BOOKMARK_IDS = new Set([
   'C7BAC1FA-BE5B-41FA-AC99-638788B58844',
@@ -600,16 +605,34 @@ export async function initState() {
           groups.value.find((group) => group.id === groupId) ??
           groups.value.find((group) => group.name === defaultGroup.name);
         const group = existingGroup ?? { ...defaultGroup };
+        const defaultFolder = bookmark.pid
+          ? defaults.find((item) => item.id === bookmark.pid)
+          : undefined;
+        const existingFolder = bookmark.pid
+          ? state.links.find((item) => item.id === bookmark.pid) ??
+            (defaultFolder
+              ? state.links.find(
+                  (item) =>
+                    item.component === 'iconGroup' &&
+                    item.pageGroup === group.id &&
+                    item.name === defaultFolder.name,
+                )
+              : undefined)
+          : undefined;
+        const targetGroupId = existingFolder?.pageGroup || group.id;
+        const targetPid = existingFolder ? existingFolder.id : null;
         const exists = [...state.links, ...state.trash].some(
           (item) =>
             item.id === bookmark.id ||
-            (item.pageGroup === group.id && bookmarkUrlKey(item.url) === url),
+            (item.pageGroup === targetGroupId && bookmarkUrlKey(item.url) === url),
         );
         if (exists) continue;
-        const current = state.links.filter((item) => item.pageGroup === group.id && !item.pid);
-        const sort = Math.max(-1, ...current.map((item) => item.sort)) + 1;
-        if (!existingGroup) state.links.push(group);
-        state.links.push({ ...bookmark, pageGroup: group.id, sort });
+        const siblings = targetPid
+          ? state.links.filter((item) => item.pid === targetPid)
+          : state.links.filter((item) => item.pageGroup === targetGroupId && !item.pid);
+        const sort = Math.max(-1, ...siblings.map((item) => item.sort)) + 1;
+        if (!existingGroup && targetGroupId === group.id) state.links.push(group);
+        state.links.push({ ...bookmark, pageGroup: targetGroupId, pid: targetPid, sort });
         storageDirty = true;
       }
       flushStorage();

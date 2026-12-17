@@ -1582,6 +1582,19 @@
       "bgColor": "rgb(255, 255, 255)"
     },
     {
+      "id": "A7D0A298-9E71-44F8-B47A-627104E3FBDE",
+      "name": "OSCA云存储",
+      "type": "icon",
+      "size": "1x1",
+      "src": "/assets/reference/osca-ocloud.webp",
+      "url": "https://user-ocloud.ihep.ac.cn/",
+      "sort": 7,
+      "pageGroup": "1CDE5718-B439-478C-8ADE-B27F86A93867",
+      "pid": "3711BC34-F192-48A2-B260-B5BCF72F3AE1",
+      "tips": "OSCA 开放科学计算联盟云存储（中国科学院高能物理研究所）",
+      "bgColor": "#fff"
+    },
+    {
       "id": "27A4B790-F00D-44A5-AC6C-C3D0641DF731",
       "name": "CST信号通路",
       "type": "icon",

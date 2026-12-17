@@ -27,6 +27,7 @@ const ALLOWED_ITEM_KEYS = new Set([
   'expiresAt',
   'surfaces',
   'priority',
+  'pinned',
   'action',
 ]);
 const ALLOWED_ACTION_KEYS = new Set([
@@ -197,6 +198,10 @@ export function validateAnnouncementsData(data, navIndex, nowMs = Date.now()) {
       if (!Number.isInteger(item.priority) || item.priority < -1000 || item.priority > 1000) {
         errors.push(`${prefix}.priority: 必须是 -1000 到 1000 之间的整数`);
       }
+    }
+
+    if (item.pinned !== undefined && typeof item.pinned !== 'boolean') {
+      errors.push(`${prefix}.pinned: 必须是布尔值 (true / false)`);
     }
 
     if (item.action !== undefined) {

@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Lightbulb,
   Megaphone,
+  Pin,
   Sparkles,
   X,
 } from 'lucide-vue-next';
@@ -356,7 +357,7 @@ onUnmounted(() => {
               v-for="item in displayedItems"
               :key="item.id"
               class="notice-entry"
-              :class="{ focused: focusedId === item.id }"
+              :class="{ focused: focusedId === item.id, pinned: item.pinned }"
               :data-announcement-id="item.id"
             >
               <span class="notice-type-icon" :class="`category-${item.category}`" aria-hidden="true">
@@ -365,6 +366,10 @@ onUnmounted(() => {
               <div class="notice-body">
                 <div class="notice-meta">
                   <span class="notice-category">
+                    <span v-if="item.pinned" class="notice-pin-badge">
+                      <Pin :size="11" :stroke-width="2.1" aria-hidden="true" />
+                      置顶
+                    </span>
                     {{ CATEGORY_LABELS[item.category] }}
                     <span
                       v-if="isAnnouncementUnread(item.id)"

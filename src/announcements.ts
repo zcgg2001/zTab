@@ -51,6 +51,7 @@ export interface Announcement {
   expiresAtMs: number;
   surfaces: AnnouncementSurface[];
   priority: number;
+  pinned?: boolean;
   action?: AnnouncementAction;
 }
 
@@ -210,6 +211,7 @@ export function parseAnnouncementsPayload(raw: unknown): ParsedAnnouncementsPayl
       typeof item.priority === 'number' && Number.isFinite(item.priority)
         ? Math.max(-1000, Math.min(1000, Math.trunc(item.priority)))
         : 0;
+    const pinned = item.pinned === true;
 
     const bannerText = cleanText(item.bannerText, 90);
     const impact = cleanText(item.impact, 200);
@@ -231,6 +233,7 @@ export function parseAnnouncementsPayload(raw: unknown): ParsedAnnouncementsPayl
       expiresAtMs,
       surfaces,
       priority,
+      ...(pinned ? { pinned: true } : {}),
       ...(action ? { action } : {}),
     });
   }
@@ -241,7 +244,12 @@ export function parseAnnouncementsPayload(raw: unknown): ParsedAnnouncementsPayl
 export function selectActiveAnnouncements(items: Announcement[], nowMs: number): Announcement[] {
   return items
     .filter((item) => item.startsAtMs <= nowMs && nowMs < item.expiresAtMs)
-    .sort((a, b) => b.startsAtMs - a.startsAtMs || b.priority - a.priority);
+    .sort((a, b) => {
+      const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+      if (pinDiff !== 0) return pinDiff;
+      if (a.pinned && b.pinned) return b.priority - a.priority || b.startsAtMs - a.startsAtMs;
+      return b.startsAtMs - a.startsAtMs || b.priority - a.priority;
+    });
 }
 
 export function selectTopBanner(
@@ -266,15 +274,15 @@ export function selectTopBanner(
  */
 export function computeFirstVisitReadIds(activeItems: Announcement[]): string[] {
   if (!activeItems.length) return [];
+  const newestStartsAt = Math.max(...activeItems.map((item) => item.startsAtMs));
   const ordered = [...activeItems].sort(
     (a, b) => b.startsAtMs - a.startsAtMs || b.priority - a.priority,
   );
-  const newestStartsAt = ordered[0].startsAtMs;
   const keepUnread = new Set<string>();
   let nonBannerKept = 0;
 
   for (const item of ordered) {
-    if (item.surfaces.includes('banner')) {
+    if (item.surfaces.includes('banner') || item.pinned) {
       keepUnread.add(item.id);
       continue;
     }

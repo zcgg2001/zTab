@@ -1,7 +1,26 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-15T12:00:00+08:00",
+  "updatedAt": "2026-12-18T00:35:00+08:00",
   "items": [
+    {
+      "id": "2026-12-18-cloudreve-guide",
+      "category": "tip",
+      "pinned": true,
+      "title": "Cloudreve 与 PPT 收集使用说明",
+      "summary": "外网分组已新增 Cloudreve 与 PPT 收集入口。管理后台账号与密码不在此公开，请通过站长私下渠道或密码管理器获取。",
+      "startsAt": "2026-12-18T00:00:00+08:00",
+      "expiresAt": "2027-06-18T23:59:59+08:00",
+      "surfaces": ["inbox"],
+      "priority": 50,
+      "action": {
+        "type": "bookmark",
+        "label": "前往外网分组",
+        "bookmarkId": "C71D127F-0CEB-47A7-908F-8C2876032671",
+        "groupId": "38B0A0D7-0C8C-40C3-8C16-3D69A69D5EEA",
+        "fallbackUrl": "https://clouds.505zc.me/api/drop/admin",
+        "fallbackName": "PPT收集"
+      }
+    },
     {
       "id": "2026-12-15-priceai",
       "category": "new_site",
