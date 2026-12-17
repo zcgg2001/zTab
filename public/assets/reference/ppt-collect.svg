@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">PPT收集</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f26b3a" />
+      <stop offset="100%" stop-color="#c43e1c" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="24" fill="url(#bg)" />
+  <rect x="22" y="19" width="84" height="48" rx="10" fill="#ffffff" />
+  <rect x="31" y="28" width="24" height="30" rx="5" fill="#df4c26" />
+  <path
+    d="M38.8 50.5v-15h6.5c3.4 0 5.6 1.8 5.6 4.8 0 3.1-2.2 4.9-5.6 4.9h-3.2v5.3h-3.3zm3.3-7.9h2.8c1.7 0 2.6-.7 2.6-2.2s-.9-2.1-2.6-2.1h-2.8v4.3z"
+    fill="#ffffff"
+  />
+  <rect x="63" y="33" width="32" height="6" rx="3" fill="#f0ab93" />
+  <rect x="63" y="45" width="22" height="6" rx="3" fill="#f5c6b7" />
+  <path
+    d="M64 74v20m0 0-9-9m9 9 9-9"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="7"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M34 94v6a8 8 0 0 0 8 8h44a8 8 0 0 0 8-8v-6"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="7.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

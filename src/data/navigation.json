@@ -3844,6 +3844,19 @@
       "bgColor": "#fff"
     },
     {
+      "id": "5D6545FA-9080-4295-8050-037A8EC799B8",
+      "name": "PPT收集",
+      "type": "icon",
+      "size": "1x1",
+      "src": "/assets/reference/ppt-collect.svg",
+      "url": "https://cloud.505zc.me/api/drop/admin",
+      "sort": 9,
+      "pageGroup": "FE325EEB-09E3-4457-B7C2-052BD7A4A75B",
+      "pid": null,
+      "tips": "文件收集箱管理，仅限内网环境访问。",
+      "bgColor": "#fff"
+    },
+    {
       "id": "38B0A0D7-0C8C-40C3-8C16-3D69A69D5EEA",
       "name": "外网",
       "type": "pageGroup",
@@ -3860,6 +3873,19 @@
       "pageGroup": "38B0A0D7-0C8C-40C3-8C16-3D69A69D5EEA",
       "pid": null,
       "tips": "clouds.505zc.me",
+      "bgColor": "#fff"
+    },
+    {
+      "id": "C71D127F-0CEB-47A7-908F-8C2876032671",
+      "name": "PPT收集",
+      "type": "icon",
+      "size": "1x1",
+      "src": "/assets/reference/ppt-collect.svg",
+      "url": "https://clouds.505zc.me/api/drop/admin",
+      "sort": 1,
+      "pageGroup": "38B0A0D7-0C8C-40C3-8C16-3D69A69D5EEA",
+      "pid": null,
+      "tips": "文件收集箱管理 - clouds.505zc.me",
       "bgColor": "#fff"
     }
   ],

@@ -44,6 +44,16 @@ const DEFAULT_BOOKMARK_ADDITIONS = [
     groupId: INTRANET_GROUP_ID,
     bookmarkId: '803C9274-D33A-42BA-832C-D518033325B5',
   },
+  {
+    key: `${STORAGE_KEY}:ppt-collect-bookmark-v1`,
+    groupId: EXTERNAL_GROUP_ID,
+    bookmarkId: 'C71D127F-0CEB-47A7-908F-8C2876032671',
+  },
+  {
+    key: `${STORAGE_KEY}:ppt-collect-intranet-bookmark-v1`,
+    groupId: INTRANET_GROUP_ID,
+    bookmarkId: '5D6545FA-9080-4295-8050-037A8EC799B8',
+  },
 ];
 const INTRANET_BOOKMARK_IDS = new Set([
   'C7BAC1FA-BE5B-41FA-AC99-638788B58844',
