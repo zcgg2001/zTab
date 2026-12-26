@@ -4,6 +4,17 @@ zTab 是一个参照 [nav.peptide.ink](https://nav.peptide.ink/) 重建的 Vue 3
 
 ![zTab 桌面预览](docs/screenshots/desktop.png)
 
+## 代码概览
+
+zTab 用 Vue 3 和 TypeScript 实现单页应用，由 Vite 打包成静态站点。书签编辑、搜索建议和个人工具都在浏览器中运行。读代码时，可以沿着一条书签从加载到保存的过程看下去。
+
+1. **加载导航**。`src/main.ts` 先调用 `src/state.ts` 的 `initState()`，再挂载 `App.vue`。初始化时优先恢复浏览器中的数据，首次访问或恢复失败时加载 `src/data/navigation.json`。
+2. **排列卡片**。`App.vue` 按 `pageGroup` 归类，按 `sort` 排序。带 `pid` 的书签显示在对应文件夹内。`NavTile.vue` 根据条目类型显示普通书签、文件夹预览或 `WidgetCard.vue` 小组件。
+3. **处理操作**。点击卡片时，`App.vue` 的 `activate()` 负责打开网址、展开文件夹或调出工具。设置面板和工具面板按需加载。编辑和拖动排序会修改 `state.links`。
+4. **保存修改**。`src/state.ts` 监听状态变化，连续修改停止 200 毫秒后写入 `localStorage`，页面隐藏时立即保存。其他同源标签页通过 `storage` 事件接收更新。
+
+热搜、天气和公告独立于个人数据。`App.vue` 挂载后，`src/live.ts` 和 `src/announcements.ts` 分别读取 `public/data/` 下的静态 JSON。在线人数由单独部署的 Cloudflare Worker 提供，GitHub Pages 工作流只发布静态站点。
+
 ## 启动
 
 需要 Node.js 20.19+ 或 22.12+。
@@ -39,7 +50,8 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 
 ## 已实现
 
-- 6 个分类，258 条网站书签（包含 6 个仅限内网访问的服务）、24 个组件/文件夹，以及 7 个底部快捷入口。
+- 默认导航包含 8 个分类、271 条书签（含内网分类的 8 条）、13 个文件夹、13 个小组件和 7 个底部快捷入口。
+- 「最近打开」在本地最多保留 20 条记录，可一键清空。「内网服务状态」显示浏览器能否收到响应，无法判断服务内部功能是否正常。
 - 原站的桌面网格尺寸与排列：60 px 图标、35 px 列间距、12 px 行间距，支持 1×1、1×2、2×2、2×4 卡片。
 - 秘塔 AI、百度、Google、必应、Google 学术、PubMed 搜索；输入时检索本地书签。
 - 百度、微博、哔哩哔哩、知乎、抖音、今日头条热榜（每个平台最多 50 条），以及 40 个城市的天气和 7 天预报，每小时更新；天气详情可以切换城市。
@@ -49,7 +61,7 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 - 壁纸上传、预设背景、遮罩与模糊调节、简约模式、图标间距与快捷栏设置。
 - JSON 备份导出和导入；导出文件包含上传的壁纸，导入前确认替换，无效数据不会覆盖原有数据。
 - 支持安装为 PWA 应用。访问过一次后，断网时也能打开页面，并显示已缓存的图标和数据。
-- 站点通知中心与按需公告条：独立读取 `/data/announcements.json`，支持全部/未读筛选、跨标签页同步已读状态、点击公告定位并高亮书签，修订公告无需重建整站。
+- 通知中心和公告条独立读取 `/data/announcements.json`，支持公告置顶、全部/未读筛选、跨标签页同步已读状态，以及点击公告定位并高亮书签。
 - 图片格式转换、金额大写转换、电子木鱼、随机选餐；AI 卡片打开外部 AI 服务。
 - 手机端底部分类栏，避免原站侧栏遮住内容。桌面端保持参考布局。
 
@@ -57,13 +69,22 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 
 ## 数据和边界
 
-当前版本是可独立运行的前端复刻。书签、待办、笔记和设置保存在当前浏览器 localStorage 的 `academic-navigation:v1` 键中，公告已读与横条关闭状态独立保存在 `ztab:announcements:v1` 键中，上传的壁纸保存在 IndexedDB 的 `ztab` 数据库中。清除站点数据会清除这些修改，请通过「数据管理」导出备份。旧版本导出的备份可以直接导入，其中的图片路径会自动改为 WebP。
+清除站点数据前，请通过「数据管理」导出 JSON 备份。旧版备份可以直接导入，导入时会将旧版素材路径转换为 WebP 路径。
+
+| 数据 | 浏览器存储位置 | 包含在 JSON 备份中 |
+| --- | --- | --- |
+| 书签、快捷栏、回收站、待办、笔记、计时和设置 | `localStorage` 的 `academic-navigation:v1` | 是 |
+| 上传的壁纸 | IndexedDB 的 `ztab` 数据库 | 是，导出时嵌入图片 |
+| 公告已读和公告条关闭状态 | `localStorage` 的 `ztab:announcements:v1` | 否 |
+| 最近打开的书签 | `localStorage` 的 `ztab:recent-opened:v1` | 否 |
 
 热搜和天气由 GitHub Actions 每小时生成静态 JSON。页面每 30 分钟重新读取一次，标签页在后台超过 30 分钟后切回时也会立即读取。热搜来自各平台公开网页使用的接口，不是官方开放 API；某个平台抓取失败时，保留它上一次成功的数据，超过 12 小时未更新时卡片会注明更新时间。天气来自 [Open-Meteo](https://open-meteo.com/) 的模型预报，天气详情可以打开中国天气网对应城市的页面。
 
 时钟与日历在浏览器中实时计算。农历使用预先生成的 1900–2100 年数据表。未接入原站账号系统、云同步、管理后台或 AI 代理服务。
 
-页脚的“同时在线”按最近 90 秒内发送心跳的浏览器估算，每 30 秒更新一次；同一浏览器的多个标签页计为 1，关闭页面后最多延迟 90 秒消失。统计 API 只持久化随机浏览器标识和最后活跃时间，不保存 IP 或浏览器信息；Cloudflare 作为网络服务商仍会处理连接所需的请求元数据。API 只接受 `https://ztab.505zc.me` 来源，故部署到其他域名或本地预览时该数字不可用。
+页脚的「今日访问」通过 CountAPI 按北京时间累计页面访问次数，刷新页面会再次计数。「同时在线」每 30 秒发送一次心跳，按最近 90 秒内活跃的随机浏览器标识去重。同一站点的多个标签页共享标识。本地预览默认跳过两项统计。
+
+在线人数 Worker 的 SQLite 表只保存随机标识和最后活跃时间。Cloudflare 仍会处理连接所需的请求元数据。`workers/presence/src/index.ts` 中的来源白名单包含 `https://ztab.505zc.me` 和 `https://ctab.505zc.me`，两个来源共用同一个计数器。
 
 原站的备案号、联系方式、统计脚本和第三方浏览器扩展悬浮按钮不属于本项目。桌面首屏主要布局与原站一致，弹窗使用重新实现的交互，移动端修正了遮挡问题，因此不宣称整个网站的全部行为完全相同。
 
@@ -74,6 +95,7 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 | `src/App.vue`                      | 页面布局、搜索、分类、书签编辑                   |
 | `src/style.css`                    | 样式、卡片尺寸、响应式断点                       |
 | `src/state.ts`                     | 状态、存储、多标签页同步、导入校验、回收站、计时 |
+| `src/pageUpdates.ts`               | 生产环境检查入口脚本变化，空闲时重载页面         |
 | `src/live.ts`                      | 读取热搜和天气数据、天气描述                     |
 | `src/announcements.ts`             | 公告读取、校验、过期筛选、独立已读存储与跨标签同步 |
 | `src/components/AnnouncementBanner.vue` | 搜索框下方单行公告条（A）                    |
@@ -83,6 +105,9 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 | `src/wallpaperStore.ts`            | 上传壁纸的 IndexedDB 存储                        |
 | `src/components/NavTile.vue`       | 书签、文件夹、组件卡片容器                       |
 | `src/components/WidgetCard.vue`    | 首页各个小组件                                   |
+| `src/components/widgets/`          | 最近打开、内网服务状态及通用组件容器             |
+| `src/widgets/recentOpened.ts`      | 最近打开记录的去重、保存和跨标签页同步           |
+| `src/components/DailyVisits.vue`   | 页脚当日页面访问次数                             |
 | `src/components/OnlineVisitors.vue` | 页脚当前在线人数及浏览器心跳                     |
 | `src/components/UtilityPanel.vue`  | 待办、记事本、计时、天气与工具弹窗               |
 | `src/components/SettingsPanel.vue` | 外观、数据管理、项目说明                         |
@@ -97,6 +122,10 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 | `scripts/optimize-images.py`       | 新增图片后转为 WebP 并更新引用（需要 Pillow）    |
 | `workers/presence/`                | 在线人数 Worker 与 Durable Object 实现           |
 
-如果已在浏览器中保存个人数据，修改默认 JSON 不会覆盖这些数据；升级会把三个内网入口迁回“内网”分类，其余个人数据保持不变。其他默认值可在新的浏览器环境中查看，或先导出备份再清除本项目的存储键。
+### 如何更新默认书签
+
+修改 `src/data/navigation.json` 后，可用新的浏览器配置文件验证首次访问时的布局。已有用户会优先加载个人数据，单改默认文件不会自动替换他们的书签。
+
+若要让已有用户也收到新增书签，在 `src/state.ts` 的 `DEFAULT_BOOKMARK_ADDITIONS` 中登记唯一的迁移键、分类 ID 和书签 ID。`initState()` 会检查现有书签和回收站，跳过相同 ID 或目标分类内网址重复的条目。修改默认名称时，参考 `DEFAULT_BOOKMARK_RENAMES`，仅更新仍使用旧默认名称的书签。
 
 GitHub 调研见 [docs/开源项目调研.md](docs/开源项目调研.md)，素材来源见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
