@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Pencil, X } from 'lucide-vue-next';
 import { childrenOf, state } from '../state';
 import type { Bookmark } from '../types';
@@ -13,6 +13,14 @@ const emit = defineEmits<{
   move: [source: string, target: string];
 }>();
 const size = computed(() => props.item.size || '1x1');
+const loadedIcon = ref('');
+const showInitial = computed(
+  () => props.item.src && /^https?:\/\//i.test(props.item.src) && loadedIcon.value !== props.item.src,
+);
+function iconError(event: Event) {
+  const image = event.target as HTMLImageElement;
+  if (!showInitial.value && image.getAttribute('src') !== '/favicon.svg') image.src = '/favicon.svg';
+}
 const usesWidgetActions = computed(() =>
   ['recentOpened', 'intranetStatus'].includes(props.item.name_en || ''),
 );
@@ -70,7 +78,11 @@ function drop(event: DragEvent) {
         :title="item.tips || item.name"
         @click="emit('activate', item)"
       >
+        <span v-if="showInitial" class="bookmark-initial" aria-hidden="true">
+          {{ Array.from(item.name)[0] }}
+        </span>
         <img
+          :key="item.src"
           :src="item.src || '/favicon.svg'"
           alt=""
           width="60"
@@ -79,7 +91,8 @@ function drop(event: DragEvent) {
           decoding="async"
           :style="{ background: item.bgColor || 'transparent' }"
           draggable="false"
-          @error="($event.target as HTMLImageElement).src = '/favicon.svg'"
+          @load="loadedIcon = item.src || ''"
+          @error="iconError"
         />
       </button>
     </div>

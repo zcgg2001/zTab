@@ -168,7 +168,13 @@ const hot = (value: number | undefined) => (value ? `${(value / 10000).toFixed(1
       <span>{{ timerLabel }}</span>
     </div>
   </button>
-  <button v-else-if="item.name_en === 'ai'" class="widget ai-widget" @click="emit('activate')">
+  <button
+    v-else-if="item.name_en === 'ai'"
+    class="widget ai-widget"
+    aria-label="打开 AI 助手"
+    aria-haspopup="dialog"
+    @click="emit('activate')"
+  >
     <div class="ai-heading">
       <b>AI助手</b><img v-if="theme.aiIcon" :src="theme.aiIcon" alt="" /><Sparkles
         v-else

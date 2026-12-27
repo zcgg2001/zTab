@@ -160,6 +160,8 @@ function migrateImages(data: { [key: string]: unknown }) {
     for (const item of list) {
       if (item && typeof item.src === 'string')
         item.src = item.src.replace(LEGACY_IMAGE, '$1.webp');
+      if (item?.id === AI_GROUP_ID && item.src === '/assets/reference/f8b2ee8a35979086.webp')
+        item.src = '/assets/reference/ai-chip.svg';
     }
   }
   const p = data.preferences as { background?: unknown } | undefined;

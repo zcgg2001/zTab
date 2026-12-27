@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import {
   Play,
   Pause,
@@ -12,7 +12,18 @@ import {
   ImagePlus,
   ChevronLeft,
   ChevronRight,
+  NotebookPen,
+  ListChecks,
+  MapPinned,
+  Lightbulb,
+  Languages,
+  ScrollText,
+  FilePenLine,
+  BookOpen,
+  Copy,
+  SlidersHorizontal,
 } from 'lucide-vue-next';
+import { activeSite, aiDraft, chatGptUrl, draftInMemory } from '../ai';
 import { lunarDayName, toLunar } from '../lunar';
 import { state, now, timerLabel, toggleTimer, resetTimer, notify, openLink } from '../state';
 import {
@@ -28,7 +39,9 @@ import {
 } from '../live';
 import theme from '../data/theme.json';
 import WeatherIcon from './WeatherIcon.vue';
-defineProps<{ kind: string }>();
+import AiShortcuts from './AiShortcuts.vue';
+const props = defineProps<{ kind: string }>();
+defineEmits<{ manageSites: [] }>();
 const todoInput = ref('');
 function addTodo() {
   const text = todoInput.value.trim();
@@ -173,13 +186,65 @@ function pickImage(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0];
   if (file) imageFile.value = file;
 }
-const aiPrompt = ref('');
-const aiSites = [
-  { name: 'ChatGPT', letter: 'C', color: '#10a37f', url: 'https://chatgpt.com/' },
-  { name: 'DeepSeek', letter: 'D', color: '#4d6bfe', url: 'https://chat.deepseek.com/' },
-  { name: '豆包', letter: '豆', color: '#8c6de8', url: 'https://www.doubao.com/chat/' },
-  { name: 'Kimi', letter: 'K', color: '#202126', url: 'https://www.kimi.com/' },
+const promptInput = ref<HTMLTextAreaElement>();
+const manualCopy = ref<HTMLTextAreaElement>();
+const copyBlocked = ref(false);
+const busy = ref(false);
+const promptIdeas = [
+  { label: '论文润色', icon: FilePenLine, text: '请润色以下学术文本，保持原意、术语和数据不变，列出主要修改及理由。' },
+  { label: '文献总结', icon: BookOpen, text: '请根据以下文献总结研究问题、方法、主要发现与局限，不补充原文未提供的信息。' },
+  { label: '中英互译', icon: Languages, text: '请将以下内容在中英文之间翻译，保留段落结构、专业术语和引文标记。' },
+  { label: '写作提纲', icon: ScrollText, text: '请根据以下主题和材料拟写分层提纲，列出各节的核心论点和需要补充的证据。' },
+  { label: '写周报', icon: NotebookPen, text: '请把下面的工作记录整理成周报，分为本周进展、遇到的问题和下周计划。\n' },
+  { label: '写方案', icon: ListChecks, text: '请根据以下需求写一份方案，列出目标、实施步骤和时间安排。\n' },
+  { label: '做攻略', icon: MapPinned, text: '请根据以下目的地、天数和预算安排行程，包含交通和用餐建议。\n' },
+  { label: '起名字', icon: Lightbulb, text: '请根据下面的描述想出五个名字，并分别说明寓意。\n' },
 ];
+const question = computed(() => [aiDraft.value.instruction.trim(), aiDraft.value.body.trim()].filter(Boolean).join('\n\n'));
+const useClipboard = computed(() => activeSite.value.url !== chatGptUrl || question.value.length > 1500);
+const primaryLabel = computed(() => {
+  if (!aiDraft.value.body.trim()) return `打开 ${activeSite.value.name}`;
+  return useClipboard.value ? `复制并打开 ${activeSite.value.name}` : '在 ChatGPT 中继续';
+});
+onMounted(() => {
+  if (props.kind === 'ai' && matchMedia('(pointer: fine)').matches) promptInput.value?.focus();
+});
+function applyPrompt(idea: typeof promptIdeas[number]) {
+  const toggleOff = aiDraft.value.template === idea.label;
+  aiDraft.value.template = toggleOff ? '' : idea.label;
+  aiDraft.value.instruction = toggleOff ? '' : idea.text.trim();
+  promptInput.value?.focus();
+}
+async function continueWithAi(copyOnly = false) {
+  if (busy.value) return;
+  const url = activeSite.value.url;
+  if (!aiDraft.value.body.trim()) {
+    if (!copyOnly) openLink(url);
+    return;
+  }
+  if (!copyOnly && !useClipboard.value) {
+    openLink(`${chatGptUrl}?q=${encodeURIComponent(question.value)}`);
+    return;
+  }
+  busy.value = true;
+  try {
+    await navigator.clipboard.writeText(question.value);
+    copyBlocked.value = false;
+    notify(copyOnly ? '已复制完整问题' : '已复制问题，请在助手中粘贴');
+    if (!copyOnly) openLink(url);
+  } catch {
+    copyBlocked.value = true;
+    await nextTick();
+    manualCopy.value?.select();
+  } finally {
+    busy.value = false;
+  }
+}
+function submitShortcut(event: KeyboardEvent) {
+  if (event.isComposing || !(event.ctrlKey || event.metaKey)) return;
+  event.preventDefault();
+  if (!event.repeat) void continueWithAi();
+}
 </script>
 
 <template>
@@ -329,27 +394,46 @@ const aiSites = [
     </template>
     <p v-else class="muted">{{ weather || liveFailed ? '暂时无法获取天气，请稍后再试。' : '正在加载天气…' }}</p>
   </div>
-  <div v-else-if="kind === 'ai'" class="ai-panel">
-    <p class="body-copy">写周报、写方案、做攻略、起名字。选择你喜欢的 AI 助手，开始一段对话。</p>
-    <textarea
-      v-model="aiPrompt"
-      aria-label="想问 AI 的问题"
-      placeholder="今天想聊些什么？"
-    /><button
-      class="primary-button full-width"
-      @click="
-        openLink(
-          `https://chatgpt.com/${aiPrompt.trim() ? '?q=' + encodeURIComponent(aiPrompt) : ''}`,
-        )
-      "
-    >
-      在 ChatGPT 中继续 <ExternalLink :size="16" />
-    </button>
-    <div class="ai-services">
-      <button v-for="site in aiSites" :key="site.name" @click="openLink(site.url)">
-        <span :style="{ background: site.color }">{{ site.letter }}</span
-        >{{ site.name }} <ExternalLink :size="13" />
+  <div v-else-if="kind === 'ai'" class="ai-panel" @keydown.enter="submitShortcut">
+    <div class="ai-ideas" role="group" aria-label="选择提问模板">
+      <button
+        v-for="idea in promptIdeas"
+        :key="idea.label"
+        :aria-pressed="aiDraft.template === idea.label"
+        @click="applyPrompt(idea)"
+      >
+        <component :is="idea.icon" :size="16" aria-hidden="true" />{{ idea.label }}
       </button>
+    </div>
+    <div class="ai-editor">
+      <textarea v-if="aiDraft.template" v-model="aiDraft.instruction" class="ai-instruction"
+        rows="2" aria-label="模板指令" placeholder="输入模板指令" />
+      <textarea
+        ref="promptInput"
+        v-model="aiDraft.body"
+        aria-label="想问 AI 的问题"
+        :placeholder="aiDraft.template ? '输入或粘贴需要处理的内容…' : '今天想聊些什么？'"
+      />
+      <div class="ai-draft-line">
+        <span>{{ aiDraft.body ? (draftInMemory ? '刷新后草稿将丢失' : '草稿仅保留在本标签页') : 'Ctrl / ⌘ + Enter 继续' }}</span>
+        <button v-if="aiDraft.body || aiDraft.template" @click="aiDraft = { template: '', instruction: '', body: '' }">清空</button>
+      </div>
+    </div>
+    <div class="ai-service-label">
+      选择助手
+      <button @click="$emit('manageSites')"><SlidersHorizontal :size="15" />管理助手</button>
+    </div>
+    <AiShortcuts @manage-sites="$emit('manageSites')" />
+    <div class="ai-submit">
+      <button class="secondary-button" :disabled="busy || !aiDraft.body.trim()" @click="continueWithAi(true)"><Copy :size="16" />复制</button>
+      <button class="primary-button" :disabled="busy" aria-keyshortcuts="Control+Enter Meta+Enter" @click="continueWithAi()">
+        {{ primaryLabel }} <ExternalLink :size="15" aria-hidden="true" />
+      </button>
+    </div>
+    <div v-if="copyBlocked && question" class="ai-copy-fallback">
+      <p role="alert">无法访问剪贴板，请手动复制完整问题。</p>
+      <textarea ref="manualCopy" readonly aria-label="完整问题" :value="question" />
+      <button class="secondary-button" @click="openLink(activeSite.url)">打开 {{ activeSite.name }}</button>
     </div>
   </div>
   <div v-else-if="kind === 'food'" class="food-panel">

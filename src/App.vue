@@ -18,6 +18,11 @@ import {
   GripVertical,
   ArrowLeft,
   ArrowRight,
+  CornerDownLeft,
+  Folder,
+  LayoutGrid,
+  Wrench,
+  Sparkles,
   RotateCcw,
 } from 'lucide-vue-next';
 import {
@@ -34,7 +39,9 @@ import {
   lunarToday,
   isStoredWallpaper,
 } from './state';
-import { cityWeather, feeds, startLiveData } from './live';
+import { cityWeather, startLiveData } from './live';
+import { aiDraft } from './ai';
+import { findResults, type SearchResult } from './search';
 import {
   activeBanner,
   dismissAnnouncementBanner,
@@ -48,6 +55,7 @@ import type { Bookmark } from './types';
 import theme from './data/theme.json';
 import NavTile from './components/NavTile.vue';
 import IntranetCard from './components/IntranetCard.vue';
+import AiShortcuts from './components/AiShortcuts.vue';
 import DailyVisits from './components/DailyVisits.vue';
 import OnlineVisitors from './components/OnlineVisitors.vue';
 import Modal from './components/Modal.vue';
@@ -70,6 +78,8 @@ const settingsTab = ref('general');
 const selected = ref<Bookmark | null>(null);
 const workspace = ref<HTMLElement>();
 const searchInput = ref<HTMLInputElement>();
+const engineButton = ref<HTMLButtonElement>();
+const suggestionIndex = ref(-1);
 const query = ref('');
 const searchFocused = ref(false);
 const engineMenu = ref(false);
@@ -92,6 +102,9 @@ const bannerVisible = computed(() =>
 );
 watch(modal, (openModal) => {
   if (openModal) noticeOpen.value = false;
+  else void nextTick(() => {
+    if (document.activeElement === searchInput.value) searchFocused.value = false;
+  });
 });
 watch(noticeOpen, (open) => {
   if (open) {
@@ -167,21 +180,30 @@ const groupItems = computed(() =>
   }),
 );
 const folderItems = computed(() => (selected.value ? childrenOf(selected.value.id) : []));
-const suggestions = computed(() => {
-  if (!query.value.trim()) return [];
-  const seen = new Set<string>();
-  return state.links
-    .filter((x) => {
-      const matches =
-        x.type === 'icon' &&
-        safeUrl(x.url || '') &&
-        `${x.name} ${x.url}`.toLowerCase().includes(query.value.toLowerCase()) &&
-        !seen.has(x.url!);
-      if (matches) seen.add(x.url!);
-      return matches;
-    })
-    .slice(0, 7);
+const resultIcons = { folder: Folder, group: LayoutGrid, tool: Wrench, bookmark: Globe2,
+  address: Globe2, service: Sparkles, ask: Sparkles, web: Search };
+const suggestions = computed<SearchResult[]>(() => {
+  if (!searchFocused.value || engineMenu.value) return [];
+  const term = query.value.trim();
+  const results = findResults(term);
+  if (term) {
+    results.push({ kind: 'ask', title: aiDraft.value.body ? `追加到 AI 草稿：「${term}」` : `向 AI 提问：「${term}」` });
+    results.push({ kind: 'web', title: `使用 ${engine.value.name} 搜索「${term}」` });
+  }
+  return results;
 });
+const showSuggestions = computed(
+  () => suggestions.value.length > 0,
+);
+const activeSuggestion = computed(() => suggestions.value[suggestionIndex.value]);
+watch(suggestions, () => {
+  suggestionIndex.value = -1;
+  document.getElementById('bookmark-suggestions')?.scrollTo(0, 0);
+}, { flush: 'sync' });
+watch(engineMenu, (open) => {
+  if (open) document.querySelector<HTMLButtonElement>('.engine-menu .selected')?.focus();
+}, { flush: 'post' });
+watch(activeGroup, scrollGroupNavIntoView, { flush: 'post' });
 const gradients: Record<string, string> = {
   ocean: 'linear-gradient(140deg,#66bad0,#b1dcdf 50%,#e4eac8)',
   dusk: 'linear-gradient(145deg,#847da4,#d6a6a0 55%,#efd2b1)',
@@ -211,7 +233,6 @@ const backgroundStyle = computed(() => ({
     (wallpaperUrl.value ? `url("${wallpaperUrl.value}")` : 'none'),
   filter: `blur(${state.preferences.blur}px)`,
 }));
-const searchHint = computed(() => feeds.value?.hint || '搜索网页或书签');
 const cssVars = computed(() => ({ '--grid-gap': `${state.preferences.gap}px` }));
 const modalTitle = computed(
   () =>
@@ -227,6 +248,7 @@ const modalTitle = computed(
       calendar: '日历',
       weather: `${cityWeather.value?.name || ''}天气`,
       ai: 'AI 助手',
+      aiSites: '管理助手',
       food: '今天吃什么',
       muyu: '电子木鱼',
       imageConversion: '图片格式转换',
@@ -234,16 +256,14 @@ const modalTitle = computed(
     })[modal.value] || 'ZTab',
 );
 
+function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+}
 function switchGroup(id: string) {
   activeGroup.value = id;
   editing.value = false;
   context.value = null;
-  void nextTick(() => {
-    const section = [...(workspace.value?.querySelectorAll<HTMLElement>('.bookmark-group') ?? [])].find(
-      (item) => item.dataset.groupId === id,
-    );
-    if (section) workspace.value?.scrollTo({ top: section.offsetTop, behavior: 'smooth' });
-  });
+  void nextTick(() => scrollWorkspaceToGroup(id));
 }
 function updateActiveGroup() {
   const root = workspace.value;
@@ -273,10 +293,52 @@ function search() {
     engineMenu.value = false;
   }
 }
-function blurSearch() {
-  setTimeout(() => {
-    searchFocused.value = false;
-  }, 150);
+function openSuggestion(result: SearchResult) {
+  if (result.kind === 'web') return search();
+  const term = query.value.trim();
+  searchFocused.value = false;
+  query.value = '';
+  const item = result.item;
+  if (result.kind === 'ask') {
+    const existing = aiDraft.value.body;
+    if (term !== existing.trim()) aiDraft.value.body = existing ? `${existing}\n${term}` : term;
+    modal.value = 'ai';
+  } else if (item?.type === 'pageGroup') {
+    zen.value = false;
+    switchGroup(item.id);
+    triggerHighlight('', item.id);
+  } else if (item && ['topSearch', 'recentOpened', 'intranetStatus'].includes(item.name_en || '')) {
+    locateBookmark(item);
+  } else if (item) {
+    activate(item);
+  } else if (result.url) {
+    openLink(result.url);
+  }
+}
+function leaveSearch(event: FocusEvent) {
+  const area = event.currentTarget as HTMLElement;
+  if (!area.contains(event.relatedTarget as Node | null)) engineMenu.value = false;
+}
+function revealSuggestion() {
+  if (suggestionIndex.value < 0) return;
+  document.getElementById(`suggestion-${suggestionIndex.value}`)?.scrollIntoView({ block: 'nearest' });
+}
+function handleSearchKey(event: KeyboardEvent) {
+  if (event.isComposing) return;
+  if (event.key === 'Enter' && showSuggestions.value && activeSuggestion.value) {
+    event.preventDefault();
+    openSuggestion(activeSuggestion.value);
+    return;
+  }
+  if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+  searchFocused.value = true;
+  const count = suggestions.value.length;
+  if (!count) return;
+  event.preventDefault();
+  const direction = event.key === 'ArrowDown' ? 1 : -1;
+  const current = suggestionIndex.value < 0 && direction < 0 ? 0 : suggestionIndex.value;
+  suggestionIndex.value = (current + direction + count) % count;
+  void nextTick(revealSuggestion);
 }
 function activate(item: Bookmark) {
   context.value = null;
@@ -497,7 +559,7 @@ function triggerHighlight(bookmarkId: string, groupId = '') {
     highlightedGroupId.value = '';
   }, 3800);
 }
-function scrollWorkspaceToGroup(id: string, behavior: ScrollBehavior = 'smooth') {
+function scrollWorkspaceToGroup(id: string, behavior: ScrollBehavior = scrollBehavior()) {
   const section = [
     ...(workspace.value?.querySelectorAll<HTMLElement>('.bookmark-group') ?? []),
   ].find((item) => item.dataset.groupId === id);
@@ -510,7 +572,7 @@ function scrollGroupNavIntoView(groupId: string) {
   const navBtn = [
     ...document.querySelectorAll<HTMLElement>('.group-navigation [data-nav-group-id]'),
   ].find((el) => el.dataset.navGroupId === groupId);
-  navBtn?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  navBtn?.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest', inline: 'nearest' });
 }
 function openNoticeInPanel(id: string) {
   modal.value = '';
@@ -559,7 +621,9 @@ function locateBookmarkFromAnnouncement(
     }
     return;
   }
-
+  locateBookmark(target, action.groupId);
+}
+function locateBookmark(target: Bookmark, groupId?: string) {
   zen.value = false;
   editing.value = false;
   context.value = null;
@@ -586,7 +650,7 @@ function locateBookmarkFromAnnouncement(
         const folderItem = [
           ...document.querySelectorAll<HTMLElement>('[data-folder-item-id]'),
         ].find((el) => el.dataset.folderItemId === target.id);
-        folderItem?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+        folderItem?.scrollIntoView({ behavior: scrollBehavior(), block: 'center', inline: 'nearest' });
         folderItem?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
       });
       notify(`已在文件夹「${rootFolder.name}」中定位到「${target.name}」`);
@@ -595,7 +659,7 @@ function locateBookmarkFromAnnouncement(
   }
 
   modal.value = '';
-  const targetGroupId = target.pageGroup || action.groupId || activeGroup.value;
+  const targetGroupId = target.pageGroup || groupId || activeGroup.value;
   activeGroup.value = targetGroupId;
   triggerHighlight(target.id, targetGroupId);
   void nextTick(() => {
@@ -614,13 +678,13 @@ function locateBookmarkFromAnnouncement(
         0,
         relativeTop - Math.round((section.clientHeight - tileRect.height) / 2),
       );
-      section.scrollTo({ top: targetTop, behavior: 'smooth' });
+      section.scrollTo({ top: targetTop, behavior: scrollBehavior() });
       tile.querySelector<HTMLButtonElement>('.tile-button')?.focus({ preventScroll: true });
     }
   });
 
   const groupName = groups.value.find((group) => group.id === targetGroupId)?.name;
-  if (action.groupId && targetGroupId !== action.groupId && groupName) {
+  if (groupId && targetGroupId !== groupId && groupName) {
     notify(`已在「${groupName}」分组定位到「${target.name}」`);
   } else {
     notify(`已定位到「${target.name}」`);
@@ -674,7 +738,19 @@ function handleBannerDismiss(announcement: Announcement) {
   dismissAnnouncementBanner(announcement.id);
 }
 function keydown(event: KeyboardEvent) {
+  if (event.isComposing || modal.value) return;
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    context.value = null;
+    noticeOpen.value = false;
+    engineMenu.value = false;
+    searchInput.value?.focus();
+    searchInput.value?.select();
+    searchFocused.value = true;
+    return;
+  }
   if (event.key === 'Escape') {
+    if (engineMenu.value) engineButton.value?.focus();
     context.value = null;
     engineMenu.value = false;
     searchFocused.value = false;
@@ -684,11 +760,11 @@ function keydown(event: KeyboardEvent) {
   if (
     event.key === '/' &&
     !['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) &&
-    !modal.value &&
     !noticeOpen.value
   ) {
     event.preventDefault();
     searchInput.value?.focus();
+    searchFocused.value = true;
   }
 }
 function clickAway() {
@@ -698,12 +774,14 @@ function clickAway() {
 let stopLiveData: (() => void) | undefined;
 let stopAnnouncements: (() => void) | undefined;
 onMounted(() => {
+  window.addEventListener('resize', revealSuggestion);
   window.addEventListener('keydown', keydown);
   window.addEventListener('click', clickAway);
   stopLiveData = startLiveData();
   stopAnnouncements = startAnnouncements();
 });
 onUnmounted(() => {
+  window.removeEventListener('resize', revealSuggestion);
   clearTimeout(highlightTimer);
   window.removeEventListener('keydown', keydown);
   window.removeEventListener('click', clickAway);
@@ -732,7 +810,7 @@ function imported() {
       class="wallpaper-shade"
       :style="{ background: `rgba(0,0,0,${state.preferences.dim})` }"
     ></div>
-    <aside class="sidebar" aria-label="分类导航">
+    <aside class="sidebar" aria-label="分类导航" :inert="zen">
       <button
         class="brand"
         aria-label="ZTab，回到首页"
@@ -809,9 +887,10 @@ function imported() {
             ><span>{{ lunarToday.ganZhi }}</span></span
           >
         </button>
-        <div class="search-area" @click.stop>
+        <div class="search-area" @click.stop @focusout="leaveSearch">
           <form class="search-bar" role="search" @submit.prevent="search">
             <button
+              ref="engineButton"
               class="engine-button"
               type="button"
               :aria-label="`搜索引擎：${engine.name}`"
@@ -829,15 +908,27 @@ function imported() {
             ><input
               ref="searchInput"
               v-model="query"
-              aria-label="搜索网页或书签"
-              :placeholder="searchHint"
+              role="combobox"
+              aria-autocomplete="list"
+              :aria-controls="showSuggestions ? 'bookmark-suggestions' : undefined"
+              :aria-expanded="showSuggestions"
+              :aria-activedescendant="
+                showSuggestions && suggestionIndex >= 0 ? `suggestion-${suggestionIndex}` : undefined
+              "
+              aria-keyshortcuts="/ Control+K Meta+K"
+              aria-label="搜索网页、书签、分类和工具"
+              placeholder="搜索网页、书签或工具"
               autocomplete="off"
               @focus="
                 searchFocused = true;
                 engineMenu = false;
               "
-              @blur="blurSearch"
-            /><button
+              @input="searchFocused = true"
+              @click="searchFocused = true"
+              @keydown="handleSearchKey"
+              @blur="searchFocused = false"
+            />
+            <button
               v-if="query"
               type="button"
               class="clear-search"
@@ -856,6 +947,7 @@ function imported() {
             <button
               v-for="e in engines"
               :key="e.id"
+              :aria-pressed="state.engine === e.id"
               :class="{ selected: state.engine === e.id }"
               @click="
                 state.engine = e.id;
@@ -868,25 +960,33 @@ function imported() {
               ><Check v-if="state.engine === e.id" :size="16" />
             </button>
           </div>
-          <div v-if="searchFocused && query.trim() && !engineMenu" class="search-suggestions">
-            <span class="suggestions-heading">搜索书签</span
-            ><button
-              v-for="item in suggestions"
-              :key="item.id"
+          <div
+            v-if="showSuggestions"
+            id="bookmark-suggestions"
+            class="search-suggestions"
+            role="listbox"
+            aria-label="全局搜索结果"
+          >
+            <span class="suggestions-heading" role="presentation">
+              {{ !query.trim() ? '最近打开' : suggestions.length === 2 ? '没有本地匹配，试试以下操作' : '快捷访问' }}
+            </span>
+            <button
+              v-for="(result, index) in suggestions"
+              :id="`suggestion-${index}`"
+              :key="result.item?.id || result.url || result.kind"
+              :class="{ 'web-search-option': result.kind === 'web', 'ask-option': result.kind === 'ask' }"
+              role="option"
+              tabindex="-1"
+              :aria-selected="index === suggestionIndex"
               @mousedown.prevent
-              @click="
-                activate(item);
-                query = '';
-                searchFocused = false;
-              "
+              @click="openSuggestion(result)"
             >
-              <img :src="item.src" alt="" /><span
-                >{{ item.name }}<small>{{ item.url }}</small></span
-              ><ExternalLink :size="14" />
-            </button>
-            <p v-if="!suggestions.length" class="no-suggestion">没有匹配的书签</p>
-            <button class="web-search-option" @mousedown.prevent @click="search">
-              <Search :size="18" />使用 {{ engine.name }} 搜索「{{ query }}」<span>↵</span>
+              <img v-if="result.icon" :key="result.icon" :src="result.icon" alt="" @error.once="($event.target as HTMLImageElement).src = '/favicon.svg'" />
+              <component v-else :is="resultIcons[result.kind]" class="suggestion-icon" :size="19" aria-hidden="true" />
+              <span>{{ result.title }}<small v-if="result.detail">{{ result.detail }}</small></span>
+              <CornerDownLeft v-if="index === suggestionIndex || (!activeSuggestion && result.kind === 'web')" :size="16" aria-hidden="true" />
+              <ExternalLink v-else-if="result.url" :size="14" aria-hidden="true" />
+              <ArrowRight v-else :size="15" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -899,6 +999,7 @@ function imported() {
       </header>
       <div
         ref="workspace"
+        :inert="zen"
         class="workspace"
         role="region"
         aria-label="书签分类"
@@ -942,7 +1043,7 @@ function imported() {
       ><button @click="addBookmark()"><Plus :size="15" />添加</button
       ><button class="edit-done" @click="editing = false"><Check :size="16" />完成</button>
     </div>
-    <nav v-if="state.preferences.showDock" class="dock" aria-label="快捷访问">
+    <nav v-if="state.preferences.showDock" class="dock" aria-label="快捷访问" :inert="zen">
       <button
         v-for="item in state.dock"
         :key="item.id"
@@ -969,7 +1070,7 @@ function imported() {
         }}</span>
       </button>
     </nav>
-    <footer class="site-footer">
+    <footer class="site-footer" :inert="zen">
       <button @click="openSettings('about')">ZTab</button>
       <span class="site-footer-divider" aria-hidden="true"></span>
       <DailyVisits />
@@ -1147,7 +1248,13 @@ function imported() {
           </li>
         </ul>
       </div>
-      <UtilityPanel v-else :kind="modal" />
+      <template v-else-if="modal === 'aiSites'">
+        <AiShortcuts manage />
+        <div class="form-footer">
+          <button class="secondary-button" @click="modal = 'ai'"><ArrowLeft :size="16" />返回提问</button>
+        </div>
+      </template>
+      <UtilityPanel v-else :kind="modal" @manage-sites="modal = 'aiSites'" />
     </Modal>
   </div>
 </template>
