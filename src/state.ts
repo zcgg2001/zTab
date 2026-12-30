@@ -4,8 +4,11 @@ import { dayGanZhi, lunarLabel } from './lunar';
 import type { Bookmark, Preferences, Todo } from './types';
 import { loadWallpaper, saveWallpaper } from './wallpaperStore';
 import { updateSnapshots } from './snapshots';
+import { mergeNavigation } from './tabSync';
+import { createTodoStore } from './todoStore';
 
 const STORAGE_KEY = 'academic-navigation:v1';
+const todoStore = createTodoStore(STORAGE_KEY);
 const INTRANET_BASE_CATEGORY_MIGRATION_KEY = `${STORAGE_KEY}:intranet-category-v3`;
 const INTRANET_CATEGORY_MIGRATION_KEY = `${STORAGE_KEY}:intranet-category-v4`;
 const INTRANET_WIDGETS_MIGRATION_KEY = `${STORAGE_KEY}:intranet-widgets-v1`;
@@ -172,7 +175,7 @@ function migrateImages(data: { [key: string]: unknown }) {
   if (p && typeof p.background === 'string')
     p.background = p.background.replace(LEGACY_IMAGE, '$1.webp');
 }
-function parseBackup(raw: string) {
+function parseBackup(raw: string): typeof state {
   const data = JSON.parse(raw);
   if (!data || typeof data !== 'object') throw new Error('请选择本导航导出的有效 JSON 备份文件');
   migrateImages(data);
@@ -184,8 +187,9 @@ function parseBackup(raw: string) {
     !Array.isArray(data.todos) ||
     data.todos.some(
       (x: Todo) =>
-        typeof x.id !== 'string' || typeof x.text !== 'string' || typeof x.done !== 'boolean',
-    )
+        !x || typeof x.id !== 'string' || typeof x.text !== 'string' || typeof x.done !== 'boolean',
+    ) ||
+    new Set(data.todos.map((x: Todo) => x.id)).size !== data.todos.length
   ) {
     throw new Error('备份中的待办数据不完整');
   }
@@ -252,6 +256,7 @@ export async function importBackup(raw: string, source: 'file' | 'snapshot', all
   if (!await updateSnapshots(previous, true) && !allowWithoutSnapshot) return false;
   if (serialize() !== previous) throw new Error('当前数据已发生变化，请重新确认替换');
   if (source === 'snapshot') data.preferences.background = state.preferences.background;
+  data.todos = todoStore.replace(data.todos);
   applyBackup(data);
   return true;
 }
@@ -304,37 +309,124 @@ export async function moveWallpaperToIndexedDb() {
 let storageTimer: ReturnType<typeof setTimeout> | undefined;
 let storageDirty = false;
 let lastWritten: string | null = null;
-function flushStorage() {
+// A browser process can release a Web Lock before its storage change reaches its peers.
+// Keep the parent of our last write so a delayed sibling write can be reconciled too.
+let lastCommit: { parent: string | null; base: string } | undefined;
+
+function applySyncedState(data: typeof state) {
+  // Never infer a deletion from a missing item in a different tab's JSON mirror.
+  data.todos = state.todos;
+  if (JSON.stringify(data.links) !== JSON.stringify(state.links) ||
+      JSON.stringify(data.trash) !== JSON.stringify(state.trash)) {
+    // Undoing an old bookmark list could remove edits from another tab.
+    applyBackup(data);
+  } else {
+    Object.assign(state, { ...data, links: state.links, trash: state.trash });
+  }
+}
+
+async function saveConflict(previous: string) {
+  const saved = await updateSnapshots(previous, true);
+  notify(saved ? '多页同时修改了同一项，另一版本已存入「数据管理」的自动快照'
+    : '多页修改有冲突，快照不可用，请尽快导出备份');
+  return saved;
+}
+
+async function flushStorage(leaving = false) {
   clearTimeout(storageTimer);
   if (!storageDirty) return;
-  const json = serialize();
-  if (json === lastWritten) {
-    storageDirty = false;
-    return;
-  }
   try {
-    localStorage.setItem(STORAGE_KEY, json);
-    if (lastWritten) void updateSnapshots(lastWritten);
+    const todos = todoStore.sync(state.todos);
+    if (todos !== state.todos && JSON.stringify(todos) !== JSON.stringify(state.todos)) state.todos = todos;
+    const saved = localStorage.getItem(STORAGE_KEY);
+    const local = serialize();
+    let json = local;
+    let merged: typeof state | undefined;
+    let conflict = false;
+    if (saved && lastWritten && saved !== lastWritten) {
+      try {
+        const result = mergeNavigation(parseBackup(lastWritten), JSON.parse(local), parseBackup(saved));
+        merged = result.merged;
+        conflict = result.conflict;
+      } catch {
+        notify('其他页面的数据无法读取，请先导出本页备份');
+        return;
+      }
+      if (conflict) {
+        if (leaving) void saveConflict(saved);
+        else {
+          if (!await saveConflict(saved)) return;
+          // Editing or a pagehide write may have continued while IndexedDB was busy.
+          if (local !== serialize() || saved !== localStorage.getItem(STORAGE_KEY)) {
+            requestSave();
+            return;
+          }
+        }
+      }
+      // Keep property order stable so a received update doesn't trigger another write.
+      json = JSON.stringify({ version: 1, ...state, ...merged });
+    }
+    if (json !== saved && (saved !== null || json !== lastWritten)) {
+      localStorage.setItem(STORAGE_KEY, json);
+      const base = saved ?? lastWritten;
+      if (base) {
+        lastCommit = { parent: saved, base };
+        if (!conflict) void updateSnapshots(base);
+      }
+    }
+    if (merged) applySyncedState(merged);
     lastWritten = json;
     storageDirty = false;
   } catch {
     notify('浏览器存储空间不足，请导出备份后清理空间');
   }
 }
-function flushWhenHidden() {
-  if (document.visibilityState === 'hidden') flushStorage();
+
+function requestSave() {
+  // Serialize read/merge/write when multiple debounce timers fire together.
+  if (navigator.locks) {
+    void navigator.locks.request(STORAGE_KEY, () => flushStorage()).catch(() => flushStorage());
+  } else void flushStorage();
 }
-// Another tab saved its state. Load it so the tabs do not overwrite each other.
-function syncFromOtherTab(event: StorageEvent) {
-  if (event.storageArea !== localStorage || event.key !== STORAGE_KEY || !event.newValue) return;
-  if (event.newValue === lastWritten) return;
+
+function flushBeforeExit() {
+  // A closing document cannot wait for a queued lock or an IndexedDB transaction.
+  if (storageDirty) void flushStorage(true);
+}
+function flushWhenHidden() {
+  if (document.visibilityState === 'hidden') flushBeforeExit();
+}
+function syncFromOtherTab(event?: StorageEvent) {
+  if (event && event.storageArea !== localStorage) return;
+  if (event && todoStore.invalidate(event.key)) {
+    storageDirty = true;
+    requestSave();
+    return;
+  }
+  if (event && (event.key !== STORAGE_KEY || !event.newValue)) return;
   try {
-    applyBackup(parseBackup(event.newValue));
-    lastWritten = event.newValue;
-    storageDirty = false;
-    clearTimeout(storageTimer);
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (!saved) return;
+    if (event?.newValue && lastCommit && event.oldValue === lastCommit.parent && event.newValue !== lastWritten) {
+      // Both tabs wrote against the same parent. Our write replaced the other one
+      // before we could read it, so the event is the only copy of that edit.
+      const { merged, conflict } = mergeNavigation(
+        parseBackup(lastCommit.base), JSON.parse(serialize()), parseBackup(event.newValue),
+      );
+      lastCommit = undefined;
+      if (conflict) void saveConflict(event.newValue);
+      applySyncedState(merged);
+      storageDirty = true;
+    } else if (saved === lastWritten) return;
+    if (storageDirty) {
+      requestSave();
+    } else {
+      applySyncedState(parseBackup(saved));
+      lastCommit = undefined;
+      lastWritten = saved;
+    }
   } catch {
-    // Keep the current state when the other tab wrote data this version cannot read.
+    // Keep the current state when another tab wrote data we cannot read.
   }
 }
 let stopPersistence: (() => void) | undefined;
@@ -667,12 +759,22 @@ export async function initState() {
     // A later load can retry the bookmark addition if browser storage is unavailable.
   }
   lastWritten ??= serialize();
+  try {
+    const todos = todoStore.init(state.todos);
+    if (JSON.stringify(todos) !== JSON.stringify(state.todos)) {
+      state.todos = todos;
+      storageDirty = true;
+      void flushStorage();
+    }
+  } catch {
+    notify('未能读取独立待办记录，已保留导航中的待办列表');
+  }
   stopPersistence = watch(
     state,
     () => {
       storageDirty = true;
       clearTimeout(storageTimer);
-      storageTimer = setTimeout(flushStorage, 200);
+      storageTimer = setTimeout(requestSave, 200);
     },
     { deep: true },
   );
@@ -717,7 +819,9 @@ export async function initState() {
     }
   }
   window.addEventListener('storage', syncFromOtherTab);
-  window.addEventListener('pagehide', flushStorage);
+  window.addEventListener('pagehide', flushBeforeExit);
+  // Initial navigation and migrations may have awaited imports before we subscribed.
+  syncFromOtherTab();
   document.addEventListener('visibilitychange', flushWhenHidden);
   void moveWallpaperToIndexedDb();
 }
@@ -814,11 +918,11 @@ const clockInterval = setInterval(() => {
 }, 1000);
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
-    flushStorage();
+    flushBeforeExit();
     stopPersistence?.();
     clearInterval(clockInterval);
     window.removeEventListener('storage', syncFromOtherTab);
-    window.removeEventListener('pagehide', flushStorage);
+    window.removeEventListener('pagehide', flushBeforeExit);
     document.removeEventListener('visibilitychange', flushWhenHidden);
   });
 }

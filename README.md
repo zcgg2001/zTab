@@ -11,7 +11,7 @@ zTab 用 Vue 3 和 TypeScript 实现单页应用，由 Vite 打包成静态站�
 1. **加载导航**。`src/main.ts` 先调用 `src/state.ts` 的 `initState()`，再挂载 `App.vue`。初始化时优先恢复浏览器中的数据，首次访问或恢复失败时加载 `src/data/navigation.json`。
 2. **排列卡片**。`App.vue` 按 `pageGroup` 归类，按 `sort` 排序。带 `pid` 的书签显示在对应文件夹内。`NavTile.vue` 根据条目类型显示普通书签、文件夹预览或 `WidgetCard.vue` 小组件。
 3. **处理操作**。点击卡片时，`App.vue` 的 `activate()` 负责打开网址、展开文件夹或调出工具。设置面板和工具面板按需加载。编辑和拖动排序会修改 `state.links`。
-4. **保存修改**。`src/state.ts` 监听状态变化，连续修改停止 200 毫秒后写入 `localStorage`，页面隐藏时立即保存。其他同源标签页通过 `storage` 事件接收更新。
+4. **保存修改**。`src/state.ts` 监听状态变化，连续修改停止 200 毫秒后写入 `localStorage`，页面隐藏时立即保存。其他同源标签页通过 `storage` 事件接收更新。待办按 ID 独立保存，多个页面同时添加同名待办也会各自保留。
 
 热搜、天气和公告独立于个人数据。`App.vue` 挂载后，`src/live.ts` 和 `src/announcements.ts` 分别读取 `public/data/` 下的静态 JSON。在线人数由单独部署的 Cloudflare Worker 提供，GitHub Pages 工作流只发布静态站点。
 
@@ -56,6 +56,14 @@ GitHub 的定时任务可能延迟，负载高时偶尔会跳过一次。公开�
 - 校验文件集合和 SHA-256，核对首页入口、Workbox 运行时、离线分包、站内图片、PWA 图标及公告、热搜、天气 JSON。数据超过 12 小时会警告，不阻止发布；文件损坏、缺失或误将副站独立文件列入清单时返回非零退出码。
 - 在临时目录模拟已有副站，同步后校验内容与再次拉取的差异，再回滚旧入口和 Service Worker，确认副站天气和 `CNAME` 未被改写。
 - Pages 工作流在上传产物前执行同一命令，检查失败时停止上传。临时目录演练不能验证实际服务器的权限、定时器和网络，启用副站前仍需在服务器预演。
+
+如已安装 Playwright CLI，可在本地预览启动后，另开终端执行下面的多页回归测试。端口按预览地址调整。脚本在独立浏览器上下文中打开三个标签页，检查同时新增、勾选、删除和刷新后的列表。
+
+```bash
+playwright-cli open http://127.0.0.1:4173/
+playwright-cli run-code --filename=scripts/check-todo-tabs.js
+playwright-cli close
+```
 
 ### 同步到 ctab（可选，需单独启用）
 
@@ -126,11 +134,14 @@ sudo -u nginx /usr/bin/python3 /usr/local/lib/ztab/sync-ctab.py rollback /var/ww
 
 清除站点数据前，请通过「数据管理」导出 JSON 备份。旧版备份可以直接导入，导入时会将旧版素材路径转换为 WebP 路径。
 
+待办首次加载时会从原有列表迁移到按 ID 保存的独立记录。导入与快照恢复会整体替换当前待办列表。升级后请刷新已打开的旧版页面，使各页使用相同的待办保存方式。
+
 「数据管理 → 自动快照」保存修改前的导航数据，常规变动每半小时最多生成一份，导入或恢复前另存当前状态，相邻相同内容不重复保存。仅保留最近 5 份。恢复快照会替换书签、回收站、待办、笔记、计时及设置，但保留当前壁纸。快照与站点数据一起清除，不能代替跨设备、跨域名使用的 JSON 备份。
 
 | 数据 | 浏览器存储位置 | 包含在 JSON 备份中 |
 | --- | --- | --- |
-| 书签、快捷栏、回收站、待办、笔记、计时和设置 | `localStorage` 的 `academic-navigation:v1` | 是 |
+| 书签、快捷栏、回收站、笔记、计时和设置 | `localStorage` 的 `academic-navigation:v1` | 是 |
+| 待办 | `localStorage` 的 `academic-navigation:v1:todos` 及其下按 ID 保存的记录，完整列表也写入 `academic-navigation:v1` | 是，沿用原有 `todos` 数组 |
 | 上传的壁纸 | IndexedDB 的 `ztab` 数据库 | 是，导出时嵌入图片 |
 | 本地自动快照 | IndexedDB 的 `ztab` 数据库，键 `snapshots:v1` | 否 |
 | 公告已读和公告条关闭状态 | `localStorage` 的 `ztab:announcements:v1` | 否 |
@@ -161,6 +172,7 @@ sudo -u nginx /usr/bin/python3 /usr/local/lib/ztab/sync-ctab.py rollback /var/ww
 | `src/ai.ts`、`src/components/AiShortcuts.vue` | AI 草稿、助手偏好和入口管理      |
 | `src/style.css`                    | 样式、卡片尺寸、响应式断点                       |
 | `src/state.ts`                     | 状态、存储、多标签页同步、导入校验、回收站、计时 |
+| `src/tabSync.ts`、`src/todoStore.ts` | 合并多页修改、按 ID 保存待办和迁移旧列表 |
 | `src/pageUpdates.ts`               | 生产环境检查入口脚本变化，空闲时重载页面         |
 | `src/live.ts`                      | 读取热搜和天气数据、天气描述                     |
 | `src/announcements.ts`             | 公告读取、校验、过期筛选、独立已读存储与跨标签同步 |
