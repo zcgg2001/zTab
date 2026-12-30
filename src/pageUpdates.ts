@@ -1,4 +1,5 @@
 import { onMounted, onUnmounted, watch } from 'vue';
+import { groups, state } from './state';
 
 // Both a failed chunk import and a new release can request a reload.
 export function reloadOnce() {
@@ -11,6 +12,24 @@ export function reloadOnce() {
   }
   location.reload();
   return true;
+}
+
+async function cacheNavigation(firstVisit = false) {
+  const worker = navigator.serviceWorker?.controller;
+  if (!worker || !navigator.onLine) return;
+  const urls = new Set(firstVisit ? ['/data/feeds.json', '/data/weather.json', '/data/announcements.json'] : []);
+  for (const { src } of [...groups.value, ...state.dock, ...state.links]) {
+    if (src && /^\/assets\/reference\/[\w-]+\.(?:webp|svg)$/i.test(src)) urls.add(src);
+  }
+  if (!firstVisit) {
+    try {
+      const cache = await caches.open('ztab-images');
+      for (const request of await cache.keys()) urls.delete(new URL(request.url).pathname);
+    } catch {
+      return;
+    }
+  }
+  if (urls.size) worker.postMessage({ type: 'CACHE_URLS', payload: { urlsToCache: [...urls] } });
 }
 
 export function usePageUpdates(busy: () => boolean) {
@@ -47,17 +66,28 @@ export function usePageUpdates(busy: () => boolean) {
   function onPageShow(event: PageTransitionEvent) {
     if (event.persisted) void check();
   }
+  function onFirstControl() {
+    void cacheNavigation(true);
+  }
+  function onReconnect() {
+    void cacheNavigation();
+    void check();
+  }
 
   onMounted(() => {
     window.addEventListener('pageshow', onPageShow);
-    window.addEventListener('online', check);
+    window.addEventListener('online', onReconnect);
     document.addEventListener('visibilitychange', check);
+    if (navigator.serviceWorker && !navigator.serviceWorker.controller) {
+      navigator.serviceWorker.addEventListener('controllerchange', onFirstControl, { once: true });
+    }
     navigator.serviceWorker?.addEventListener('controllerchange', check);
   });
   onUnmounted(() => {
     window.removeEventListener('pageshow', onPageShow);
-    window.removeEventListener('online', check);
+    window.removeEventListener('online', onReconnect);
     document.removeEventListener('visibilitychange', check);
+    navigator.serviceWorker?.removeEventListener('controllerchange', onFirstControl);
     navigator.serviceWorker?.removeEventListener('controllerchange', check);
   });
 }

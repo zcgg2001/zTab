@@ -33,9 +33,12 @@ import {
   describeWeather,
   forecast,
   isStale,
-  liveFailed,
+  offline,
+  refreshWeather,
+  todayForecast,
   updatedLabel,
   weather,
+  weatherLoading,
 } from '../live';
 import theme from '../data/theme.json';
 import WeatherIcon from './WeatherIcon.vue';
@@ -347,18 +350,18 @@ function submitShortcut(event: KeyboardEvent) {
       <div class="weather-toolbar">
         <p class="muted">
           更新于 {{ updatedLabel(weather?.updatedAt)
-          }}<span v-if="isStale(weather?.updatedAt)" class="stale-note"> · 数据较旧</span>
+          }}<span v-if="offline" class="stale-note"> · 离线</span><span v-else-if="isStale(weather?.updatedAt)" class="stale-note"> · 数据较旧</span>
         </p>
         <label class="weather-city-select"
           ><span class="sr-only">选择城市</span
-          ><select v-model="state.preferences.city" aria-label="选择城市">
+          ><select :value="cityWeather.id" aria-label="选择城市" @change="state.preferences.city = ($event.target as HTMLSelectElement).value">
             <option v-for="city in cities" :key="city.id" :value="city.id">
               {{ cityLabel(city) }}
             </option>
           </select></label
         >
       </div>
-      <div class="weather-details">
+      <div v-if="todayForecast" class="weather-details">
         <WeatherIcon :type="describeWeather(cityWeather.current.code).icon" :size="72" /><strong
           >{{ Math.round(cityWeather.current.temp) }}°</strong
         >
@@ -370,8 +373,9 @@ function submitShortcut(event: KeyboardEvent) {
           >
         </div>
       </div>
-      <p v-if="air" class="body-copy">{{ air.tips }}</p>
-      <div class="forecast-detail">
+      <p v-else class="weather-expired" role="status">暂无今天的预报。{{ offline ? '联网后自动刷新。' : '请稍后重试。' }}</p>
+      <p v-if="todayForecast && air" class="body-copy">{{ air.tips }}</p>
+      <div v-if="forecast.length" class="forecast-detail">
         <div v-for="day in forecast.slice(0, 6)" :key="day.date" :title="describeWeather(day.code).text">
           <span>{{ day.label === '今天' || day.label === '明天' ? day.label : day.week }}</span
           ><WeatherIcon :type="describeWeather(day.code).icon" /><span
@@ -379,20 +383,28 @@ function submitShortcut(event: KeyboardEvent) {
           >
         </div>
       </div>
-      <a
-        class="primary-button"
-        :href="`https://www.weather.com.cn/weather/${cityWeather.id}.shtml`"
-        target="_blank"
-        rel="noopener noreferrer"
-        >查看中国天气网预报 <ExternalLink :size="15"
-      /></a>
+      <div v-if="!offline" class="button-row">
+        <button v-if="!todayForecast || isStale(weather?.updatedAt)" class="secondary-button" :disabled="weatherLoading" @click="refreshWeather">
+          {{ weatherLoading ? '加载中…' : '重新加载' }}
+        </button>
+        <a
+          class="primary-button"
+          :href="`https://www.weather.com.cn/weather/${cityWeather.id}.shtml`"
+          target="_blank"
+          rel="noopener noreferrer"
+          >查看中国天气网预报 <ExternalLink :size="15"
+        /></a>
+      </div>
       <p class="hint">
         天气数据：<a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer"
           >Open-Meteo.com</a
         >（CC BY 4.0），每小时更新。
       </p>
     </template>
-    <p v-else class="muted">{{ weather || liveFailed ? '暂时无法获取天气，请稍后再试。' : '正在加载天气…' }}</p>
+    <template v-else>
+      <p class="muted" role="status">{{ weatherLoading ? '正在加载天气…' : offline ? '暂无缓存天气，联网后自动刷新。' : '暂时无法获取天气，请稍后再试。' }}</p>
+      <button v-if="!offline && !weatherLoading" class="secondary-button" @click="refreshWeather">重新加载</button>
+    </template>
   </div>
   <div v-else-if="kind === 'ai'" class="ai-panel" @keydown.enter="submitShortcut">
     <div class="ai-ideas" role="group" aria-label="选择提问模板">

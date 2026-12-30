@@ -7,6 +7,7 @@ export interface RecentEntry {
   url: string;
   src?: string;
   openedAt: number;
+  visits: number;
 }
 
 const STORAGE_KEY = 'ztab:recent-opened:v1';
@@ -26,7 +27,11 @@ function readRecent(): RecentEntry[] {
           /^https?:\/\//i.test(entry.url) &&
           Number.isFinite(entry.openedAt),
       )
-      .slice(0, LIMIT);
+      .slice(0, LIMIT)
+      .map((entry) => ({
+        ...entry,
+        visits: Number.isSafeInteger(entry.visits) && entry.visits > 0 ? entry.visits : 1,
+      }));
   } catch {
     return [];
   }
@@ -44,6 +49,7 @@ function persist() {
 
 export function recordRecent(item: Bookmark) {
   if (item.type !== 'icon' || !item.url || !/^https?:\/\//i.test(item.url)) return;
+  const previous = recentOpened.value.find((entry) => entry.id === item.id && entry.url === item.url);
   recentOpened.value = [
     {
       id: item.id,
@@ -51,6 +57,7 @@ export function recordRecent(item: Bookmark) {
       url: item.url,
       ...(item.src ? { src: item.src } : {}),
       openedAt: Date.now(),
+      visits: (previous?.visits ?? 0) + 1,
     },
     ...recentOpened.value.filter((entry) => entry.id !== item.id),
   ].slice(0, LIMIT);

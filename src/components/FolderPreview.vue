@@ -21,6 +21,7 @@ const extra = computed(() => props.items.slice(capacity.value - 1, capacity.valu
         loading="lazy"
         decoding="async"
         draggable="false"
+        @error.once="($event.target as HTMLImageElement).src = '/favicon.svg'"
       />
     </div>
     <div v-if="overflow" class="folder-mini">
@@ -34,6 +35,7 @@ const extra = computed(() => props.items.slice(capacity.value - 1, capacity.valu
         loading="lazy"
         decoding="async"
         draggable="false"
+        @error.once="($event.target as HTMLImageElement).src = '/favicon.svg'"
       />
     </div>
   </div>

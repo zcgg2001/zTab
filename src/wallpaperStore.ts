@@ -40,3 +40,7 @@ export async function loadWallpaper(): Promise<Blob | null> {
   });
   return value instanceof Blob ? value : null;
 }
+
+export async function fileStore(mode: IDBTransactionMode) {
+  return (await open()).transaction(STORE, mode).objectStore(STORE);
+}

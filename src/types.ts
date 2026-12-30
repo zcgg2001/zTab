@@ -1,6 +1,7 @@
 export interface Bookmark {
   id: string;
   name: string;
+  aliases?: string;
   type: 'icon' | 'component' | 'pageGroup';
   size?: string;
   src?: string;

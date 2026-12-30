@@ -24,6 +24,7 @@ import {
   Wrench,
   Sparkles,
   RotateCcw,
+  Ellipsis,
 } from 'lucide-vue-next';
 import {
   state,
@@ -31,6 +32,10 @@ import {
   childrenOf,
   now,
   toast,
+  toastUndo,
+  canUndo,
+  undoBookmarks,
+  rememberBookmarks,
   notify,
   openLink,
   safeUrl,
@@ -41,7 +46,8 @@ import {
 } from './state';
 import { cityWeather, startLiveData } from './live';
 import { aiDraft } from './ai';
-import { findResults, type SearchResult } from './search';
+import { findResults, highlightParts, type SearchResult } from './search';
+import { dropBookmark, dropMode, placeBookmark, reorder, siblings, type DropMode } from './bookmarks';
 import {
   activeBanner,
   dismissAnnouncementBanner,
@@ -83,7 +89,9 @@ const suggestionIndex = ref(-1);
 const query = ref('');
 const searchFocused = ref(false);
 const engineMenu = ref(false);
-const context = ref<{ x: number; y: number } | null>(null);
+const context = ref<{ x: number; y: number; group: string; toolbar: boolean } | null>(null);
+const contextMenu = ref<HTMLElement>();
+const menuButton = ref<HTMLButtonElement>();
 const noticeOpen = ref(false);
 const focusedNoticeId = ref('');
 const highlightedBookmarkId = ref('');
@@ -101,11 +109,14 @@ const bannerVisible = computed(() =>
   ),
 );
 watch(modal, (openModal) => {
-  if (openModal) noticeOpen.value = false;
-  else void nextTick(() => {
+  if (openModal) {
+    noticeOpen.value = false;
+    context.value = null;
+    toast.value = '';
+  } else void nextTick(() => {
     if (document.activeElement === searchInput.value) searchFocused.value = false;
   });
-});
+}, { flush: 'sync' });
 watch(noticeOpen, (open) => {
   if (open) {
     context.value = null;
@@ -169,9 +180,7 @@ const dateLabel = computed(() => `${now.value.getMonth() + 1}月${now.value.getD
 const weekday = computed(() => `星期${'日一二三四五六'[now.value.getDay()]}`);
 const groupItems = computed(() =>
   groups.value.map((group) => {
-    const items = state.links
-      .filter((item) => item.pageGroup === group.id && !item.pid && item.type !== 'pageGroup')
-      .sort((a, b) => a.sort - b.sort);
+    const items = siblings(group.id);
     return {
       ...group,
       items,
@@ -187,8 +196,8 @@ const suggestions = computed<SearchResult[]>(() => {
   const term = query.value.trim();
   const results = findResults(term);
   if (term) {
-    results.push({ kind: 'ask', title: aiDraft.value.body ? `追加到 AI 草稿：「${term}」` : `向 AI 提问：「${term}」` });
     results.push({ kind: 'web', title: `使用 ${engine.value.name} 搜索「${term}」` });
+    results.push({ kind: 'ask', title: aiDraft.value.body ? `追加到 AI 草稿：「${term}」` : `向 AI 提问：「${term}」` });
   }
   return results;
 });
@@ -375,6 +384,7 @@ function activate(item: Bookmark) {
 }
 const form = ref({
   name: '',
+  aliases: '',
   url: '',
   src: '',
   size: '1x1',
@@ -383,14 +393,17 @@ const form = ref({
   folder: false,
 });
 const formError = ref('');
+const selectionChanged = computed(() => !!selected.value && !state.links.includes(selected.value));
+const destinationFolders = computed(() => siblings(form.value.pageGroup).filter((item) => item.component === 'iconGroup'));
 function addBookmark(folder = false, parent?: string) {
   selected.value = null;
   form.value = {
     name: '',
+    aliases: '',
     url: '',
     src: '',
     size: folder ? '2x2' : '1x1',
-    pageGroup: activeGroup.value,
+    pageGroup: (parent && state.links.find((item) => item.id === parent)?.pageGroup) || context.value?.group || activeGroup.value,
     pid: parent || null,
     folder,
   };
@@ -398,10 +411,10 @@ function addBookmark(folder = false, parent?: string) {
   modal.value = 'bookmark';
   context.value = null;
 }
-function editBookmark(item: Bookmark) {
-  selected.value = item;
-  form.value = {
+function bookmarkForm(item: Bookmark) {
+  return {
     name: item.name,
+    aliases: item.aliases || '',
     url: item.url || '',
     src: item.src || '',
     size: item.size || '1x1',
@@ -409,10 +422,15 @@ function editBookmark(item: Bookmark) {
     pid: item.pid || null,
     folder: item.component === 'iconGroup',
   };
+}
+function editBookmark(item: Bookmark) {
+  selected.value = item;
+  form.value = bookmarkForm(item);
   formError.value = '';
   modal.value = 'bookmark';
 }
 function saveBookmark() {
+  if (selectionChanged.value) return;
   if (!form.value.name.trim()) {
     formError.value = '请输入标签名称';
     return;
@@ -435,28 +453,32 @@ function saveBookmark() {
     formError.value = '图标地址需要是有效的 HTTP 或 HTTPS 链接';
     return;
   }
-  if (selected.value) {
-    const item = state.links.find((x) => x.id === selected.value!.id);
-    if (item) {
-      const previousGroup = item.pageGroup;
-      Object.assign(item, {
-        name: form.value.name.trim(),
-        size: form.value.size,
-        pageGroup: form.value.pageGroup,
-      });
-      if (previousGroup !== item.pageGroup) {
-        item.pid = null;
-        for (const child of childrenOf(item.id)) child.pageGroup = item.pageGroup;
-      }
-      if (!component) {
-        item.url = url;
-        item.src = form.value.src || '/favicon.svg';
-      }
+  const { pageGroup, pid } = form.value;
+  const existing = selected.value;
+  if (!groups.value.some((group) => group.id === pageGroup) ||
+      (pid && !destinationFolders.value.some((folder) => folder.id === pid))) {
+    formError.value = '标签或目标位置已变更，请重新选择';
+    return;
+  }
+  if (existing && JSON.stringify(form.value) === JSON.stringify(bookmarkForm(existing))) {
+    modal.value = '';
+    return;
+  }
+  rememberBookmarks();
+  if (existing) {
+    existing.name = form.value.name.trim();
+    existing.aliases = form.value.aliases.trim() || undefined;
+    existing.size = form.value.size;
+    placeBookmark(existing, pageGroup, pid);
+    if (!component) {
+      existing.url = url;
+      existing.src = form.value.src || '/favicon.svg';
     }
   } else
     state.links.push({
       id: crypto.randomUUID(),
       name: form.value.name.trim(),
+      aliases: form.value.aliases.trim() || undefined,
       url: form.value.folder ? 'iconGroup' : url,
       src: form.value.src || '/favicon.svg',
       size: form.value.size,
@@ -464,17 +486,11 @@ function saveBookmark() {
       ...(form.value.folder ? { component: 'iconGroup' } : {}),
       pageGroup: form.value.pageGroup,
       pid: form.value.pid,
-      sort:
-        Math.max(
-          -1,
-          ...state.links
-            .filter((x) => x.pageGroup === form.value.pageGroup && x.pid === form.value.pid)
-            .map((x) => x.sort),
-        ) + 1,
+      sort: (siblings(pageGroup, pid).at(-1)?.sort ?? -1) + 1,
       bgColor: '#fff',
     });
   modal.value = '';
-  notify(selected.value ? '标签已更新' : '标签已添加');
+  notify(selected.value ? '标签已更新' : '标签已添加', true);
 }
 const categoryName = ref('');
 const categoryIcon = ref('');
@@ -485,13 +501,11 @@ function addCategory(item?: Bookmark) {
   modal.value = 'category';
 }
 function saveCategory() {
-  if (!categoryName.value.trim()) return;
+  if (!categoryName.value.trim() || selectionChanged.value) return;
+  rememberBookmarks();
   if (selected.value) {
-    const g = state.links.find((x) => x.id === selected.value!.id);
-    if (g) {
-      g.name = categoryName.value.trim();
-      g.src = categoryIcon.value;
-    }
+    selected.value.name = categoryName.value.trim();
+    selected.value.src = categoryIcon.value;
   } else {
     const id = crypto.randomUUID();
     state.links.push({
@@ -504,51 +518,100 @@ function saveCategory() {
     switchGroup(id);
   }
   modal.value = '';
-  notify('分类已保存');
+  notify('分类已保存', true);
 }
-function moveBookmark(source: string, target: string) {
-  const sourceItem = state.links.find((x) => x.id === source);
-  const targetItem = state.links.find((x) => x.id === target);
-  if (!sourceItem || targetItem?.pageGroup !== sourceItem.pageGroup) return;
-  const items = state.links
-    .filter(
-      (item) =>
-        item.pageGroup === sourceItem.pageGroup && !item.pid && item.type !== 'pageGroup',
-    )
-    .sort((a, b) => a.sort - b.sort);
-  const from = items.findIndex((x) => x.id === source);
-  const to = items.findIndex((x) => x.id === target);
-  if (from < 0 || to < 0 || from === to) return;
-  items.splice(to, 0, items.splice(from, 1)[0]);
-  items.forEach((item, index) => {
-    const stored = state.links.find((x) => x.id === item.id);
-    if (stored) stored.sort = index;
-  });
+const dragging = ref<Bookmark>();
+const dropTarget = ref<{ id: string; mode: DropMode }>();
+function endDrag() {
+  dragging.value = undefined;
+  dropTarget.value = undefined;
 }
-function moveSelected(direction: number) {
-  if (!selected.value) return;
-  const items = selected.value.pid
-    ? childrenOf(selected.value.pid)
-    : state.links
-        .filter(
-          (item) =>
-            item.pageGroup === selected.value!.pageGroup && !item.pid && item.type !== 'pageGroup',
-        )
-        .sort((a, b) => a.sort - b.sort);
-  const index = items.findIndex((x) => x.id === selected.value!.id);
-  const target = items[index + direction];
-  if (target) {
-    const a = state.links.find((x) => x.id === selected.value!.id)!;
-    const b = state.links.find((x) => x.id === target.id)!;
-    [a.sort, b.sort] = [b.sort, a.sort];
-    notify('顺序已更新');
+watch(() => state.links, (links) => {
+  endDrag();
+  if (!selected.value || !['folder', 'bookmark', 'category'].includes(modal.value)) return;
+  const current = links.find((item) => item.id === selected.value?.id);
+  if (modal.value === 'folder') {
+    if (current?.component === 'iconGroup') selected.value = current;
+    else modal.value = '';
+  } else if (current && JSON.stringify(current) === JSON.stringify(selected.value)) {
+    selected.value = current;
+  }
+});
+function hoverBookmark(event: DragEvent, target: Bookmark) {
+  const source = dragging.value;
+  if (!editing.value || !source) return;
+  const mode = dropMode(source, target, event);
+  if (!mode) {
+    dropTarget.value = undefined;
+    return;
+  }
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+  if (dropTarget.value?.id !== target.id || dropTarget.value.mode !== mode) {
+    dropTarget.value = { id: target.id, mode };
   }
 }
-function showContext(event: MouseEvent) {
+function finishDrop(event: DragEvent, target: Bookmark) {
+  const source = dragging.value;
+  endDrag();
+  if (!editing.value || !source || !state.links.includes(source) ||
+      event.dataTransfer?.getData('application/x-ztab-id') !== source.id) return;
+  const mode = dropMode(source, target, event);
+  if (mode) dropBookmark(source, target, mode);
+}
+function moveSelected(direction: number) {
+  const current = selected.value;
+  if (!current?.pageGroup) return;
+  const items = siblings(current.pageGroup, current.pid);
+  const index = items.indexOf(current);
+  if (index < 0) return;
+  const target = items[index + direction];
+  if (target) reorder(current, target, direction > 0);
+}
+async function showContext(event: MouseEvent) {
+  const toolbar = event.currentTarget === menuButton.value;
+  if (toolbar && context.value?.toolbar) {
+    context.value = null;
+    return;
+  }
+  engineMenu.value = false;
+  noticeOpen.value = false;
+  searchFocused.value = false;
+  const anchor = toolbar ? menuButton.value?.getBoundingClientRect() : undefined;
+  const section = (event.target as HTMLElement).closest<HTMLElement>('[data-group-id]');
   context.value = {
-    x: Math.min(event.clientX, innerWidth - 195),
-    y: Math.min(event.clientY, innerHeight - 240),
+    x: anchor?.left ?? event.clientX,
+    y: anchor?.bottom ?? event.clientY,
+    group: section?.dataset.groupId || activeGroup.value,
+    toolbar,
   };
+  await nextTick();
+  const menu = contextMenu.value;
+  if (!context.value || !menu) return;
+  context.value.x = Math.max(8, Math.min(context.value.x, innerWidth - menu.offsetWidth - 8));
+  context.value.y = Math.max(8, Math.min(context.value.y, innerHeight - menu.offsetHeight - 8));
+  menu.querySelector('button')?.focus({ preventScroll: true });
+}
+function menuKeydown(event: KeyboardEvent) {
+  const menu = contextMenu.value;
+  if (!menu) return;
+  if (event.key === 'Escape' || event.key === 'Tab') {
+    event.stopPropagation();
+    if (context.value?.toolbar) menuButton.value?.focus({ preventScroll: true });
+    context.value = null;
+    return;
+  }
+  const grid = getComputedStyle(menu).display === 'grid';
+  const horizontal = grid && ['ArrowLeft', 'ArrowRight'].includes(event.key);
+  if (!horizontal && !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const items = [...menu.querySelectorAll('button')];
+  const current = items.indexOf(document.activeElement as HTMLButtonElement);
+  const direction = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1;
+  const step = direction * (grid && !horizontal ? 2 : 1);
+  const index = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+    : (current + step + items.length) % items.length;
+  items[index]?.focus();
 }
 function triggerHighlight(bookmarkId: string, groupId = '') {
   clearTimeout(highlightTimer);
@@ -757,6 +820,11 @@ function keydown(event: KeyboardEvent) {
     editing.value = false;
   }
   const target = event.target as HTMLElement;
+  if (canUndo.value && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey &&
+      event.key.toLowerCase() === 'z' && !target.isContentEditable && !target.closest('input,textarea,select')) {
+    event.preventDefault();
+    undoBookmarks();
+  }
   if (
     event.key === '/' &&
     !['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) &&
@@ -771,17 +839,21 @@ function clickAway() {
   context.value = null;
   engineMenu.value = false;
 }
+function onResize() {
+  context.value = null;
+  revealSuggestion();
+}
 let stopLiveData: (() => void) | undefined;
 let stopAnnouncements: (() => void) | undefined;
 onMounted(() => {
-  window.addEventListener('resize', revealSuggestion);
+  window.addEventListener('resize', onResize);
   window.addEventListener('keydown', keydown);
   window.addEventListener('click', clickAway);
   stopLiveData = startLiveData();
   stopAnnouncements = startAnnouncements();
 });
 onUnmounted(() => {
-  window.removeEventListener('resize', revealSuggestion);
+  window.removeEventListener('resize', onResize);
   clearTimeout(highlightTimer);
   window.removeEventListener('keydown', keydown);
   window.removeEventListener('click', clickAway);
@@ -803,6 +875,7 @@ function imported() {
       'has-announcement-banner': bannerVisible,
     }"
     :style="cssVars"
+    @dragend="endDrag"
     @contextmenu.self.prevent="showContext"
   >
     <div class="wallpaper" :style="backgroundStyle"></div>
@@ -823,6 +896,10 @@ function imported() {
           v-for="group in groups"
           :key="group.id"
           :data-nav-group-id="group.id"
+          :data-drop="dropTarget?.id === group.id ? dropTarget.mode : undefined"
+          @dragover="hoverBookmark($event, group)"
+          @dragleave="dropTarget = undefined"
+          @drop.prevent="finishDrop($event, group)"
           :class="{
             active: activeGroup === group.id,
             'group-cue': highlightedGroupId === group.id,
@@ -843,6 +920,18 @@ function imported() {
         <Settings :size="23" :stroke-width="1.5" />
       </button>
     </aside>
+    <button
+      v-if="!zen"
+      ref="menuButton"
+      class="icon-button bookmark-menu-button"
+      aria-label="书签菜单"
+      aria-haspopup="menu"
+      :aria-expanded="!!context?.toolbar"
+      :aria-controls="context?.toolbar ? 'bookmark-menu' : undefined"
+      @click.stop="showContext"
+    >
+      <Ellipsis :size="24" aria-hidden="true" />
+    </button>
     <div class="top-actions" :class="{ 'notice-open': noticeOpen }">
       <NotificationCenter
         v-model:open="noticeOpen"
@@ -863,7 +952,7 @@ function imported() {
         :title="zen ? '退出简约模式' : '简约模式'"
         :aria-label="zen ? '退出简约模式' : '简约模式'"
         :aria-pressed="zen"
-        @click="zen = !zen"
+        @click="editing = false; zen = !zen"
       >
         <Leaf :size="22" :stroke-width="1.5" /></button
       ><button
@@ -887,7 +976,7 @@ function imported() {
             ><span>{{ lunarToday.ganZhi }}</span></span
           >
         </button>
-        <div class="search-area" @click.stop @focusout="leaveSearch">
+        <div class="search-area" @click.stop="context = null" @focusout="leaveSearch">
           <form class="search-bar" role="search" @submit.prevent="search">
             <button
               ref="engineButton"
@@ -895,6 +984,7 @@ function imported() {
               type="button"
               :aria-label="`搜索引擎：${engine.name}`"
               :aria-expanded="engineMenu"
+              @mousedown.prevent
               @click="
                 engineMenu = !engineMenu;
                 searchFocused = false;
@@ -933,13 +1023,14 @@ function imported() {
               type="button"
               class="clear-search"
               aria-label="清空搜索"
+              @mousedown.prevent
               @click="
                 query = '';
                 searchInput?.focus();
               "
             >
               <X :size="17" /></button
-            ><button type="submit" class="search-submit" aria-label="搜索">
+            ><button type="submit" class="search-submit" aria-label="搜索" @mousedown.prevent>
               <Search :size="23" :stroke-width="1.6" />
             </button>
           </form>
@@ -983,7 +1074,17 @@ function imported() {
             >
               <img v-if="result.icon" :key="result.icon" :src="result.icon" alt="" @error.once="($event.target as HTMLImageElement).src = '/favicon.svg'" />
               <component v-else :is="resultIcons[result.kind]" class="suggestion-icon" :size="19" aria-hidden="true" />
-              <span>{{ result.title }}<small v-if="result.detail">{{ result.detail }}</small></span>
+              <span v-if="result.kind === 'ask' || result.kind === 'web'">{{ result.title }}</span>
+              <span v-else>
+                <template v-for="(part, position) in highlightParts(result.title, query)" :key="position">
+                  <mark v-if="position % 2">{{ part }}</mark><template v-else>{{ part }}</template>
+                </template>
+                <small v-if="result.detail">
+                  <template v-for="(part, position) in highlightParts(result.detail, query)" :key="position">
+                    <mark v-if="position % 2">{{ part }}</mark><template v-else>{{ part }}</template>
+                  </template>
+                </small>
+              </span>
               <CornerDownLeft v-if="index === suggestionIndex || (!activeSuggestion && result.kind === 'web')" :size="16" aria-hidden="true" />
               <ExternalLink v-else-if="result.url" :size="14" aria-hidden="true" />
               <ArrowRight v-else :size="15" aria-hidden="true" />
@@ -1012,6 +1113,7 @@ function imported() {
           class="bookmark-group"
           :data-group-id="group.id"
           :aria-label="`${group.name}书签`"
+          @contextmenu.self.prevent="showContext"
         >
           <h2 class="bookmark-group-title sr-only">{{ group.name }}</h2>
           <div class="bookmark-grid" @contextmenu.self.prevent="showContext">
@@ -1025,7 +1127,11 @@ function imported() {
               @activate="activate"
               @edit="editBookmark"
               @remove="removeBookmark"
-              @move="moveBookmark"
+              :data-drop="dropTarget?.id === item.id ? dropTarget.mode : undefined"
+              @start="dragging = $event"
+              @hover="hoverBookmark"
+              @dragleave="dropTarget = undefined"
+              @drop="finishDrop"
             />
             <button
               v-if="!group.items.length"
@@ -1039,7 +1145,8 @@ function imported() {
       </div>
     </main>
     <div v-if="editing" class="editing-toolbar">
-      <GripVertical :size="17" /><span>拖动标签调整顺序</span
+      <GripVertical :size="17" /><span>{{ dragging ? '拖到分类移动，叠放网站合并' : '点按编辑，拖动排序' }}</span
+      ><button v-if="canUndo" aria-label="撤销上一步" title="撤销上一步" @click="undoBookmarks"><RotateCcw :size="16" /></button
       ><button @click="addBookmark()"><Plus :size="15" />添加</button
       ><button class="edit-done" @click="editing = false"><Check :size="16" />完成</button>
     </div>
@@ -1078,21 +1185,25 @@ function imported() {
       <OnlineVisitors />
     </footer>
     <Transition name="toast"
-      ><div v-if="toast && !modal" class="toast-message" role="status">
+      ><div v-if="toast && !modal && !context" class="toast-message" role="status">
         <Check :size="16" />{{ toast }}
+        <button v-if="toastUndo && canUndo" @click="undoBookmarks">撤销</button>
       </div></Transition
     >
+    <div v-if="context?.toolbar" class="bookmark-menu-dismiss" aria-hidden="true"></div>
     <div
       v-if="context"
+      id="bookmark-menu"
+      ref="contextMenu"
       class="context-menu"
       :style="{ left: context.x + 'px', top: context.y + 'px' }"
       role="menu"
+      aria-label="书签操作"
+      @keydown="menuKeydown"
       @click.stop
     >
       <button role="menuitem" @click="addBookmark()"><Plus :size="16" />添加标签</button
       ><button role="menuitem" @click="addBookmark(true)"><FolderPlus :size="16" />新文件夹</button
-      ><button role="menuitem" @click="openSettings('wallpaper')">
-        <Image :size="16" />更换壁纸</button
       ><button
         role="menuitem"
         @click="
@@ -1100,8 +1211,14 @@ function imported() {
           context = null;
         "
       >
-        <Pencil :size="16" />批量编辑</button
-      ><button role="menuitem" @click="openSettings()"><Settings :size="16" />设置</button>
+        <Pencil :size="16" />{{ editing ? '完成编辑' : '批量编辑' }}</button>
+      <button role="menuitem" @click="addCategory(groups.find((group) => group.id === context?.group))">
+        <LayoutGrid :size="16" />编辑分类
+      </button>
+      <button role="menuitem" @click="modal = 'trash'"><Trash2 :size="16" />回收站</button>
+      <hr />
+      <button role="menuitem" @click="openSettings('wallpaper')"><Image :size="16" />更换壁纸</button>
+      <button role="menuitem" @click="openSettings()"><Settings :size="16" />设置</button>
     </div>
     <Modal
       v-if="modal"
@@ -1131,7 +1248,7 @@ function imported() {
             :data-folder-item-id="item.id"
           >
             <button @click="activate(item)" :title="item.tips">
-              <img :src="item.src || '/favicon.svg'" alt="" /><span>{{ item.name }}</span></button
+              <img :src="item.src || '/favicon.svg'" alt="" @error.once="($event.target as HTMLImageElement).src = '/favicon.svg'" /><span>{{ item.name }}</span></button
             ><button
               class="folder-link-edit"
               :aria-label="`编辑${item.name}`"
@@ -1156,12 +1273,14 @@ function imported() {
           ><label class="form-label"
             >网址<input v-model="form.url" placeholder="https://example.com" required /></label
           ><label class="form-label"
-            >图标地址 <span class="muted">选填</span
-            ><input v-model="form.src" placeholder="https://example.com/icon.png" /></label
+            >图标地址（选填）<input v-model="form.src" placeholder="https://example.com/icon.png" /></label
         ></template>
+        <label class="form-label">搜索别名（选填）
+          <input v-model="form.aliases" maxlength="120" placeholder="多个别名用空格或逗号分隔" />
+        </label>
         <div class="form-columns">
           <label class="form-label"
-            >分类<select v-model="form.pageGroup">
+            >分类<select v-model="form.pageGroup" @change="form.pid = null">
               <option v-for="group in groups" :key="group.id" :value="group.id">
                 {{ group.name }}
               </option>
@@ -1181,12 +1300,19 @@ function imported() {
             </select></label
           >
         </div>
-        <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
+        <label v-if="!form.folder && selected?.type !== 'component' && (form.pid || destinationFolders.length)" class="form-label">
+          文件夹<select v-model="form.pid">
+            <option :value="null">不放入文件夹</option>
+            <option v-for="folder in destinationFolders" :key="folder.id" :value="folder.id">{{ folder.name }}</option>
+          </select>
+        </label>
+        <p v-if="selectionChanged" class="form-error" role="alert">这个标签已在其他页面更改或移除，请重新打开后编辑。</p>
+        <p v-else-if="formError" class="form-error" role="alert">{{ formError }}</p>
         <div v-if="selected" class="bookmark-order">
           <span>排列顺序</span
-          ><button type="button" class="secondary-button" @click="moveSelected(-1)">
+          ><button type="button" class="secondary-button" :disabled="selectionChanged" @click="moveSelected(-1)">
             <ArrowLeft :size="15" />前移</button
-          ><button type="button" class="secondary-button" @click="moveSelected(1)">
+          ><button type="button" class="secondary-button" :disabled="selectionChanged" @click="moveSelected(1)">
             后移<ArrowRight :size="15" />
           </button>
         </div>
@@ -1194,6 +1320,7 @@ function imported() {
           <button
             v-if="selected"
             type="button"
+            :disabled="selectionChanged"
             class="danger-button"
             @click="
               removeBookmark(selected!);
@@ -1202,7 +1329,7 @@ function imported() {
           >
             移入回收站</button
           ><button type="button" class="secondary-button" @click="modal = ''">取消</button
-          ><button class="primary-button">保存标签</button>
+          ><button class="primary-button" :disabled="selectionChanged">保存标签</button>
         </div>
       </form>
       <form v-else-if="modal === 'category'" @submit.prevent="saveCategory">
@@ -1226,7 +1353,8 @@ function imported() {
             <img :src="group.src" alt="" />
           </button>
         </div>
-        <button class="primary-button full-width">保存分类</button>
+        <p v-if="selectionChanged" class="form-error" role="alert">这个分类已在其他页面更改或移除，请重新打开后编辑。</p>
+        <button class="primary-button full-width" :disabled="selectionChanged">保存分类</button>
       </form>
       <div v-else-if="modal === 'trash'">
         <p class="muted">移除的标签会留在这里，随时可以找回来。</p>
@@ -1241,7 +1369,7 @@ function imported() {
             )"
             :key="item.id"
           >
-            <img :src="item.src || '/favicon.svg'" alt="" /><span>{{ item.name }}</span
+            <img :src="item.src || '/favicon.svg'" alt="" @error.once="($event.target as HTMLImageElement).src = '/favicon.svg'" /><span>{{ item.name }}</span
             ><button class="secondary-button" @click="restoreBookmark(item)">
               <RotateCcw :size="14" />恢复
             </button>

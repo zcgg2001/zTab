@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import {
   Download,
   Upload,
@@ -21,6 +21,7 @@ import {
   setCustomWallpaper,
 } from '../state';
 import theme from '../data/theme.json';
+import { snapshots, snapshotsUnavailable, updateSnapshots } from '../snapshots';
 const props = defineProps<{ initial?: string }>();
 const tab = ref(props.initial || 'general');
 const emit = defineEmits<{ imported: [] }>();
@@ -45,27 +46,62 @@ async function exportData() {
 }
 const pendingImport = ref('');
 const importName = ref('');
+const fromSnapshot = ref(false);
+const importing = ref(false);
+const importError = ref('');
+const snapshotFailed = ref(false);
+const confirmation = ref<HTMLElement>();
+watch([tab, () => state.links], ([current]) => {
+  if (current === 'data') void updateSnapshots();
+}, { immediate: true });
+function prepareImport(json: string, name: string, snapshot = false) {
+  fromSnapshot.value = snapshot;
+  importName.value = name;
+  importError.value = '';
+  snapshotFailed.value = false;
+  pendingImport.value = json;
+  void nextTick(() => confirmation.value?.focus());
+}
 async function readImport(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   if (!file) return;
+  input.value = '';
+  pendingImport.value = '';
+  snapshotFailed.value = false;
   if (file.size > 8 * 1024 * 1024) {
     notify('备份文件不能超过 8 MB');
     return;
   }
-  pendingImport.value = await file.text();
-  importName.value = file.name;
-  input.value = '';
-}
-function confirmImport() {
   try {
-    importBackup(pendingImport.value);
+    const json = await file.text();
+    if (!json.trim()) return notify('备份文件为空');
+    prepareImport(json, file.name);
+  } catch {
+    notify('无法读取备份，请重新选择文件');
+  }
+}
+async function confirmImport() {
+  if (importing.value) return;
+  importing.value = true;
+  importError.value = '';
+  try {
+    const restored = await importBackup(pendingImport.value, fromSnapshot.value ? 'snapshot' : 'file', snapshotFailed.value);
+    if (!restored) {
+      snapshotFailed.value = true;
+      importError.value = '未能保存当前数据的快照。请先导出备份，再决定是否继续替换。';
+      return;
+    }
     pendingImport.value = '';
     emit('imported');
-    notify('已恢复备份');
+    notify(fromSnapshot.value ? '已恢复本地快照' : '已恢复备份');
     void moveWallpaperToIndexedDb();
   } catch (error) {
-    notify(error instanceof Error ? error.message : '导入失败');
+    snapshotFailed.value = false;
+    importError.value = error instanceof SyntaxError ? '备份不是有效的 JSON 文件'
+      : error instanceof Error ? error.message : '导入失败';
+  } finally {
+    importing.value = false;
   }
 }
 async function uploadWallpaper(event: Event) {
@@ -190,16 +226,30 @@ async function uploadWallpaper(event: Event) {
       ><Upload :size="18" />导入 JSON 备份<input
         type="file"
         accept=".json,application/json"
+        :disabled="importing"
         @change="readImport"
     /></label>
-    <div v-if="pendingImport" class="import-confirm">
-      <p>导入「{{ importName }}」会替换当前书签、待办与笔记。建议先导出当前数据。</p>
+    <h3>自动快照</h3>
+    <p class="hint">数据变动时，每半小时最多保存一份修改前的快照。导入或恢复前另存一份。只保留最近 5 份，恢复时保留当前壁纸。</p>
+    <p v-if="snapshotsUnavailable && !snapshotFailed" class="form-error" role="alert">本地快照暂不可用，请手动导出备份。</p>
+    <p v-else-if="!snapshots.length && !pendingImport" class="hint">暂无快照，修改数据后会自动保存。</p>
+    <div v-if="pendingImport" ref="confirmation" class="import-confirm" tabindex="-1" role="group" aria-label="确认替换数据">
+      <p>使用「{{ importName }}」替换当前书签、待办、笔记和设置？建议先导出当前数据。</p>
+      <p v-if="importError" class="form-error" role="alert">{{ importError }}</p>
       <div class="button-row">
-        <button class="secondary-button" @click="pendingImport = ''">取消</button
-        ><button class="primary-button" @click="confirmImport">确认替换</button>
+        <button class="secondary-button" :disabled="importing" @click="pendingImport = ''; snapshotFailed = false">取消</button>
+        <button class="primary-button" :disabled="importing" @click="confirmImport">
+          {{ importing ? '正在保存…' : snapshotFailed ? '仍然替换' : '确认替换' }}
+        </button>
       </div>
     </div>
-    <p class="hint">当前版本支持本地保存与手动备份，尚未接入账号和云端同步。</p>
+    <template v-else>
+      <div v-for="entry in snapshots" :key="entry.time" class="setting-row">
+        <span>{{ new Date(entry.time).toLocaleString('zh-CN') }}<small>{{ entry.bookmarks }} 个书签</small></span>
+        <button class="secondary-button" @click="prepareImport(entry.json, `${new Date(entry.time).toLocaleString('zh-CN')} 的快照`, true)">恢复</button>
+      </div>
+    </template>
+    <p class="hint">清除网站数据会一并删除快照。跨设备、跨域名迁移请使用 JSON 备份。</p>
   </section>
   <section v-if="tab === 'about'" class="settings-section about-section">
     <div class="about-logo"><img :src="theme.logo!" alt="ZTab" /></div>

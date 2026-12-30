@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Clock3, Eraser, ExternalLink } from 'lucide-vue-next';
 import { openLink, safeUrl, state } from '../../state';
-import { clearRecent, recentOpened } from '../../widgets/recentOpened';
+import { clearRecent, recentOpened, recordRecent } from '../../widgets/recentOpened';
 import WidgetWrapper from './WidgetWrapper.vue';
 
 const props = defineProps<{ editing?: boolean }>();
@@ -16,8 +16,8 @@ const entries = computed(() =>
       const current = [...state.links, ...state.dock].find(
         (item) => item.id === recent.id && item.type === 'icon',
       );
-      if (!current || !safeUrl(current.url || '')) return [];
-      return [{ ...recent, name: current.name, url: current.url!, src: current.src }];
+      if (!current?.url || !safeUrl(current.url)) return [];
+      return [{ ...current, url: current.url, openedAt: recent.openedAt }];
     })
     .slice(0, 4),
 );
@@ -68,9 +68,9 @@ onUnmounted(() => {
           :key="entry.id"
           class="recent-entry"
           :title="`打开${entry.name} · ${entry.url}`"
-          @click.stop="openLink(entry.url)"
+          @click.stop="recordRecent(entry); openLink(entry.url)"
         >
-          <img v-if="entry.src" :src="entry.src" alt="" />
+          <img v-if="entry.src" :src="entry.src" alt="" @error.once="($event.target as HTMLImageElement).src = '/favicon.svg'" />
           <ExternalLink v-else :size="16" aria-hidden="true" />
           <span class="recent-entry-name">{{ entry.name }}</span>
           <time :datetime="new Date(entry.openedAt).toISOString()">{{

@@ -36,53 +36,92 @@ export interface Weather {
 
 export const feeds = ref<Feeds | null>(null);
 export const weather = ref<Weather | null>(null);
-export const liveFailed = ref(false);
+export const offline = ref(!navigator.onLine);
 const REFRESH = 30 * 60 * 1000;
-let lastLoad = 0;
 
-async function load<T>(name: string): Promise<T | null> {
-  try {
-    const response = await fetch(`/data/${name}.json`, { cache: 'no-cache' });
-    return response.ok ? ((await response.json()) as T) : null;
-  } catch {
-    return null;
+function liveSource<T>(name: string, apply: (data: T) => void) {
+  const loading = ref(false);
+  let active: AbortController | undefined;
+  async function refresh() {
+    active?.abort();
+    const controller = new AbortController();
+    active = controller;
+    loading.value = true;
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(`/data/${name}.json`, { cache: 'no-cache', signal: controller.signal });
+      if (!response.ok) return;
+      const data = await response.json();
+      if (data && !controller.signal.aborted) apply(data);
+    } catch {
+      return;
+    } finally {
+      clearTimeout(timeout);
+      if (controller === active) {
+        loading.value = false;
+        active = undefined;
+      }
+    }
   }
+  return { loading, refresh };
 }
-function cleanFeeds(data: Feeds | null): Feeds | null {
-  if (!data || typeof data.updatedAt !== 'string' || !data.channels) return null;
-  const channels: Feeds['channels'] = {};
+
+export const { loading: feedsLoading, refresh: refreshFeeds } = liveSource<Feeds>('feeds', (data) => {
+  if (!Number.isFinite(Date.parse(data.updatedAt)) || !data.channels) return;
+  const channels: Feeds['channels'] = { ...feeds.value?.channels };
   for (const [name, channel] of Object.entries(data.channels)) {
-    if (!channel || !Array.isArray(channel.items)) continue;
-    channels[name] = {
-      updatedAt: String(channel.updatedAt),
-      items: channel.items.filter((x) => typeof x?.title === 'string' && safeUrl(x.url)),
-    };
+    if (!channel || !Array.isArray(channel.items) || !Number.isFinite(Date.parse(channel.updatedAt))) continue;
+    const items = channel.items.filter((item) => typeof item?.title === 'string' && item.title.trim() && safeUrl(item.url));
+    if (items.length) channels[name] = { updatedAt: channel.updatedAt, items };
   }
-  return { ...data, channels };
-}
-export async function refreshLiveData() {
-  lastLoad = Date.now();
-  const [nextFeeds, nextWeather] = await Promise.all([
-    load<Feeds>('feeds'),
-    load<Weather>('weather'),
-  ]);
-  const cleaned = cleanFeeds(nextFeeds);
-  if (cleaned) feeds.value = cleaned;
-  if (nextWeather && Array.isArray(nextWeather.cities)) weather.value = nextWeather;
-  liveFailed.value = !feeds.value && !weather.value;
-}
+  if (Object.keys(channels).length) feeds.value = { ...data, channels };
+});
+export const { loading: weatherLoading, refresh: refreshWeather } = liveSource<Weather>(
+  'weather',
+  (data) => {
+    if (!Array.isArray(data?.cities) || !Number.isFinite(Date.parse(data.updatedAt))) return;
+    const cities = data.cities.filter((city) =>
+      typeof city?.id === 'string' && /^\d{9}$/.test(city.id) && typeof city.name === 'string' && typeof city.province === 'string' &&
+      [city.current?.temp, city.current?.humidity, city.current?.code].every(Number.isFinite) &&
+      (city.current.pm25 === undefined || Number.isFinite(city.current.pm25)) &&
+      Array.isArray(city.daily) && city.daily.length && city.daily.every((day) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(day?.date) && [day.code, day.max, day.min].every(Number.isFinite),
+      ),
+    );
+    if (cities.length) weather.value = { ...data, cities };
+  },
+);
 export function startLiveData() {
-  void refreshLiveData();
-  const timer = setInterval(refreshLiveData, REFRESH);
+  let nextLoad = 0;
+  let timer: ReturnType<typeof setTimeout>;
+  function refreshLiveData() {
+    clearTimeout(timer);
+    nextLoad = Date.now() + REFRESH;
+    timer = setTimeout(onVisible, REFRESH);
+    void refreshFeeds();
+    void refreshWeather();
+  }
   const onVisible = () => {
-    if (document.visibilityState === 'visible' && Date.now() - lastLoad > REFRESH) {
-      void refreshLiveData();
+    if (document.hidden || offline.value) return;
+    if (Date.now() >= nextLoad) refreshLiveData();
+    else {
+      clearTimeout(timer);
+      timer = setTimeout(onVisible, nextLoad - Date.now());
     }
   };
+  const onConnectionChange = () => {
+    offline.value = !navigator.onLine;
+    if (!offline.value) refreshLiveData();
+  };
+  refreshLiveData();
   document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('online', onConnectionChange);
+  window.addEventListener('offline', onConnectionChange);
   return () => {
-    clearInterval(timer);
+    clearTimeout(timer);
     document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('online', onConnectionChange);
+    window.removeEventListener('offline', onConnectionChange);
   };
 }
 
@@ -134,6 +173,7 @@ export const forecast = computed(() => {
       return { ...day, label, week: `星期${week}` };
     });
 });
+export const todayForecast = computed(() => forecast.value.find((day) => day.label === '今天'));
 
 const WEATHER: [number[], string, string][] = [
   [[0], '晴', 'sun'],

@@ -3,6 +3,7 @@ import theme from './data/theme.json';
 import { dayGanZhi, lunarLabel } from './lunar';
 import type { Bookmark, Preferences, Todo } from './types';
 import { loadWallpaper, saveWallpaper } from './wallpaperStore';
+import { updateSnapshots } from './snapshots';
 
 const STORAGE_KEY = 'academic-navigation:v1';
 const INTRANET_BASE_CATEGORY_MIGRATION_KEY = `${STORAGE_KEY}:intranet-category-v3`;
@@ -76,13 +77,15 @@ const NEW_INTRANET_BOOKMARK_IDS = new Set([
 const PREVIOUS_DEFAULT_CITY = '101010100';
 export const DEFAULT_CITY = '101220101';
 export const toast = ref('');
+export const toastUndo = ref(false);
 let toastTimer: ReturnType<typeof setTimeout>;
-export function notify(message: string) {
+export function notify(message: string, undoable = false) {
   toast.value = message;
+  toastUndo.value = undoable;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     toast.value = '';
-  }, 3200);
+  }, undoable ? 5500 : 3200);
 }
 
 export const defaultPreferences: Preferences = {
@@ -142,6 +145,7 @@ function validateBookmarks(value: unknown): value is Bookmark[] {
         typeof x.id === 'string' &&
         typeof x.name === 'string' &&
         x.name.length <= 300 &&
+        (x.aliases === undefined || (typeof x.aliases === 'string' && x.aliases.length <= 120)) &&
         ['icon', 'component', 'pageGroup'].includes(x.type) &&
         Number.isFinite(x.sort) &&
         (!x.url || x.type === 'component' || safeUrl(x.url, true)) &&
@@ -168,7 +172,7 @@ function migrateImages(data: { [key: string]: unknown }) {
   if (p && typeof p.background === 'string')
     p.background = p.background.replace(LEGACY_IMAGE, '$1.webp');
 }
-export function importBackup(raw: string) {
+function parseBackup(raw: string) {
   const data = JSON.parse(raw);
   if (!data || typeof data !== 'object') throw new Error('请选择本导航导出的有效 JSON 备份文件');
   migrateImages(data);
@@ -219,21 +223,37 @@ export function importBackup(raw: string) {
   ) {
     throw new Error('备份中的计时数据无效');
   }
-  state.links = data.links;
-  state.dock = data.dock;
-  state.todos = data.todos;
-  state.note = typeof data.note === 'string' ? data.note.slice(0, 200000) : '';
-  state.trash = validateBookmarks(data.trash) ? data.trash : [];
-  state.preferences = preferences;
-  state.timer = {
-    duration: timer.duration,
-    remaining: timer.remaining,
-    endAt: timer.endAt,
-    count: timer.count,
+  return {
+    links: data.links,
+    dock: data.dock,
+    todos: data.todos,
+    note: typeof data.note === 'string' ? data.note.slice(0, 200000) : '',
+    trash: validateBookmarks(data.trash) ? data.trash : [],
+    preferences,
+    timer: {
+      duration: timer.duration,
+      remaining: timer.remaining,
+      endAt: timer.endAt,
+      count: timer.count,
+    },
+    woodCount: Number.isInteger(data.woodCount) && data.woodCount >= 0 ? data.woodCount : 0,
+    engine: ['metaso', 'baidu', 'google', 'bing', 'scholar', 'pubmed'].includes(data.engine)
+      ? data.engine : state.engine,
   };
-  state.woodCount = Number.isInteger(data.woodCount) && data.woodCount >= 0 ? data.woodCount : 0;
-  if (['metaso', 'baidu', 'google', 'bing', 'scholar', 'pubmed'].includes(data.engine))
-    state.engine = data.engine;
+}
+function applyBackup(data: ReturnType<typeof parseBackup>) {
+  undoStack.value = [];
+  toastUndo.value = false;
+  Object.assign(state, data);
+}
+export async function importBackup(raw: string, source: 'file' | 'snapshot', allowWithoutSnapshot = false) {
+  const data = parseBackup(raw);
+  const previous = serialize();
+  if (!await updateSnapshots(previous, true) && !allowWithoutSnapshot) return false;
+  if (serialize() !== previous) throw new Error('当前数据已发生变化，请重新确认替换');
+  if (source === 'snapshot') data.preferences.background = state.preferences.background;
+  applyBackup(data);
+  return true;
 }
 
 function serialize() {
@@ -294,6 +314,7 @@ function flushStorage() {
   }
   try {
     localStorage.setItem(STORAGE_KEY, json);
+    if (lastWritten) void updateSnapshots(lastWritten);
     lastWritten = json;
     storageDirty = false;
   } catch {
@@ -308,7 +329,7 @@ function syncFromOtherTab(event: StorageEvent) {
   if (event.storageArea !== localStorage || event.key !== STORAGE_KEY || !event.newValue) return;
   if (event.newValue === lastWritten) return;
   try {
-    importBackup(event.newValue);
+    applyBackup(parseBackup(event.newValue));
     lastWritten = event.newValue;
     storageDirty = false;
     clearTimeout(storageTimer);
@@ -329,7 +350,7 @@ export async function initState() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
-      importBackup(saved);
+      applyBackup(parseBackup(saved));
       lastWritten = saved;
       restored = true;
     }
@@ -645,6 +666,7 @@ export async function initState() {
   } catch {
     // A later load can retry the bookmark addition if browser storage is unavailable.
   }
+  lastWritten ??= serialize();
   stopPersistence = watch(
     state,
     () => {
@@ -706,7 +728,20 @@ export const groups = computed(() =>
 export function childrenOf(id: string) {
   return state.links.filter((x) => x.pid === id).sort((a, b) => a.sort - b.sort);
 }
+const undoStack = ref<string[]>([]);
+export const canUndo = computed(() => undoStack.value.length > 0);
+export function rememberBookmarks() {
+  undoStack.value.push(JSON.stringify({ links: state.links, trash: state.trash }));
+  if (undoStack.value.length > 10) undoStack.value.shift();
+}
+export function undoBookmarks() {
+  const previous = undoStack.value.pop();
+  if (!previous) return;
+  Object.assign(state, JSON.parse(previous));
+  notify('已撤销上一步');
+}
 export function removeBookmark(item: Bookmark) {
+  rememberBookmarks();
   const ids = new Set([item.id]);
   let expanded = true;
   while (expanded) {
@@ -720,9 +755,10 @@ export function removeBookmark(item: Bookmark) {
   }
   state.trash.push(...state.links.filter((x) => ids.has(x.id)));
   state.links = state.links.filter((x) => !ids.has(x.id));
-  notify('已移到回收站，可以随时恢复');
+  notify('已移到回收站', true);
 }
 export function restoreBookmark(item: Bookmark) {
+  rememberBookmarks();
   // Restore the folder containing a child when necessary, then its whole subtree.
   let root = item;
   const seen = new Set<string>();
@@ -738,7 +774,7 @@ export function restoreBookmark(item: Bookmark) {
   }
   state.links.push(...state.trash.filter((x) => ids.has(x.id)));
   state.trash = state.trash.filter((x) => !ids.has(x.id));
-  notify('已恢复书签');
+  notify('已恢复书签', true);
 }
 export function openLink(url: string) {
   if (!safeUrl(url)) {

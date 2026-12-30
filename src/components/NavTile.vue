@@ -10,7 +10,9 @@ const emit = defineEmits<{
   activate: [item: Bookmark];
   edit: [item: Bookmark];
   remove: [item: Bookmark];
-  move: [source: string, target: string];
+  start: [item: Bookmark];
+  hover: [event: DragEvent, item: Bookmark];
+  drop: [event: DragEvent, item: Bookmark];
 }>();
 const size = computed(() => props.item.size || '1x1');
 const loadedIcon = ref('');
@@ -31,13 +33,17 @@ const style = computed(() => ({
   height: `${dimensions.value[0] * 97 - 17}px`,
 }));
 function drag(event: DragEvent) {
-  if (event.dataTransfer) {
-    event.dataTransfer.setData('text/plain', props.item.id);
+  if (props.editing && event.dataTransfer) {
+    emit('start', props.item);
+    event.dataTransfer.setData('application/x-ztab-id', props.item.id);
     event.dataTransfer.effectAllowed = 'move';
   }
 }
-function drop(event: DragEvent) {
-  if (props.editing) emit('move', event.dataTransfer?.getData('text/plain') || '', props.item.id);
+function editOnClick(event: MouseEvent) {
+  if (!props.editing || (event.target as Element).closest('.tile-edit, .tile-delete, .ztab-widget-actions')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  emit('edit', props.item);
 }
 </script>
 
@@ -49,16 +55,17 @@ function drop(event: DragEvent) {
     :data-id="item.id"
     :data-name="item.name"
     :draggable="editing"
+    @click.capture="editOnClick"
     @dragstart="drag"
-    @dragover.prevent
-    @drop.prevent="drop"
+    @dragover="emit('hover', $event, item)"
+    @drop.prevent="emit('drop', $event, item)"
     @contextmenu.prevent="emit('edit', item)"
   >
     <div class="tile-surface">
       <button
         v-if="item.component === 'iconGroup'"
         class="tile-button"
-        :aria-label="`打开文件夹：${item.name}`"
+        :aria-label="editing ? `编辑文件夹：${item.name}` : `打开文件夹：${item.name}`"
         @click="emit('activate', item)"
       >
         <FolderPreview :items="childrenOf(item.id)" :size="size" />
@@ -74,7 +81,7 @@ function drop(event: DragEvent) {
       <button
         v-else
         class="tile-button bookmark-button"
-        :aria-label="item.name"
+        :aria-label="editing ? `编辑标签：${item.name}` : item.name"
         :title="item.tips || item.name"
         @click="emit('activate', item)"
       >

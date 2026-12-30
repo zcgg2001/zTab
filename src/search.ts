@@ -37,7 +37,8 @@ function address(text: string) {
 }
 
 const entries = computed(() => {
-  const items = [...state.links, ...state.dock];
+  const linked = new Set(state.links.map((item) => item.id));
+  const items = [...state.links, ...state.dock.filter((item) => !linked.has(item.id))];
   const byId = new Map(items.map((item) => [item.id, item]));
   const results: SearchResult[] = [];
   for (const item of items) {
@@ -58,8 +59,28 @@ const entries = computed(() => {
   }
   return results.map((result) => {
     const name = result.title.toLowerCase().replace(/\s/g, '');
-    return { result, name, shorthand: initials(name), url: result.url?.toLowerCase() };
+    const aliases = result.item?.aliases?.toLowerCase().split(/[\s,，、]+/).filter(Boolean) ?? [];
+    return { result, name, aliases, shorthand: initials(name), url: result.url?.toLowerCase() };
   });
+});
+
+export function highlightParts(label: string, term: string) {
+  const needle = term.trim();
+  if (!needle) return [label];
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return label.split(new RegExp(`(${escaped})`, 'gi'));
+}
+
+const usageByUrl = computed(() => {
+  const usage = new Map<string, { visits: number; openedAt: number }>();
+  for (const entry of recentOpened.value) {
+    const previous = usage.get(entry.url);
+    usage.set(entry.url, {
+      visits: (previous?.visits ?? 0) + entry.visits,
+      openedAt: Math.max(previous?.openedAt ?? 0, entry.openedAt),
+    });
+  }
+  return usage;
 });
 
 export function findResults(term: string): SearchResult[] {
@@ -71,13 +92,19 @@ export function findResults(term: string): SearchResult[] {
   }
   const text = term.toLowerCase();
   const key = text.replace(/\s/g, '');
-  const matches = entries.value.flatMap(({ result, name, shorthand, url }) => {
-    const rank = name === key ? 0 : name.startsWith(key) ? 1 : shorthand === key ? 2
-      : name.includes(key) ? 3 : shorthand.startsWith(key) ? 4 : shorthand.includes(key) ? 5
+  const matches = entries.value.flatMap(({ result, name, aliases, shorthand, url }) => {
+    const alias = aliases.find((word) => word.includes(key));
+    const rank = name === key || aliases.includes(key) ? 0
+      : name.startsWith(key) || aliases.some((word) => word.startsWith(key)) ? 1 : shorthand === key ? 2
+      : name.includes(key) || alias ? 3 : shorthand.startsWith(key) ? 4 : shorthand.includes(key) ? 5
       : url?.includes(text) ? 6 : -1;
-    return rank < 0 ? [] : [{ result, rank }];
+    if (rank < 0) return [];
+    const recent = result.url ? usageByUrl.value.get(result.url) : undefined;
+    const match = alias && !name.includes(key)
+      ? { ...result, detail: `别名：${result.item?.aliases} · ${result.detail}` } : result;
+    return [{ result: match, rank, visits: recent?.visits ?? 0, opened: recent?.openedAt ?? 0 }];
   });
-  matches.sort((left, right) => left.rank - right.rank);
+  matches.sort((left, right) => left.rank - right.rank || right.visits - left.visits || right.opened - left.opened);
   const direct = address(term);
   const seen = new Set<string>();
   const results: SearchResult[] = [];

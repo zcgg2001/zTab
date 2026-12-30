@@ -16,11 +16,16 @@ import {
   cityWeather,
   describeWeather,
   feeds,
+  feedsLoading,
   forecast,
   isStale,
-  liveFailed,
+  offline,
+  refreshFeeds,
+  refreshWeather,
+  todayForecast as today,
   updatedLabel,
   weather,
+  weatherLoading,
 } from '../live';
 import WeatherIcon from './WeatherIcon.vue';
 import type { Bookmark } from '../types';
@@ -51,13 +56,16 @@ const dayOfYear = computed(() =>
       86400000,
   ),
 );
-const today = computed(() => forecast.value[0]);
-const nextDays = computed(() => forecast.value.slice(1, 6));
+const nextDays = computed(() => forecast.value.filter((day) => day !== today.value).slice(0, 5));
 const weatherTitle = computed(() => {
   const updated = updatedLabel(weather.value?.updatedAt);
   if (!updated) return '点击查看天气详情';
   return `天气更新于 ${updated}${isStale(weather.value?.updatedAt) ? '（数据较旧）' : ''}，点击查看详情`;
 });
+function openWeather() {
+  if (!cityWeather.value && !offline.value && !weatherLoading.value) void refreshWeather();
+  emit('activate');
+}
 const todos = computed(() => state.todos.filter((x) => !x.done).slice(0, 3));
 const hot = (value: number | undefined) => (value ? `${(value / 10000).toFixed(1)}万` : '');
 </script>
@@ -97,8 +105,8 @@ const hot = (value: number | undefined) => (value ? `${(value / 10000).toFixed(1
       </button>
     </div>
     <ol v-if="headlines.length" class="hot-list">
-      <li v-if="isStale(channelData?.updatedAt)" class="hot-stale">
-        榜单更新于 {{ updatedLabel(channelData?.updatedAt) }}
+      <li v-if="offline || isStale(channelData?.updatedAt)" class="hot-stale">
+        {{ offline ? '离线榜单' : '榜单' }}更新于 {{ updatedLabel(channelData?.updatedAt) }}
       </li>
       <li v-for="(entry, index) in headlines" :key="`${index}-${entry.url}`">
         <span class="hot-rank" :class="`rank-${index + 1}`">{{ index + 1 }}</span
@@ -108,9 +116,10 @@ const hot = (value: number | undefined) => (value ? `${(value / 10000).toFixed(1
         ><span v-if="entry.hot" class="hot-count">{{ hot(entry.hot) }}</span>
       </li>
     </ol>
-    <div v-else class="hot-empty">
-      {{ feeds || liveFailed ? '暂无榜单数据' : '正在加载榜单…' }}
-      <a :href="current.url" target="_blank" rel="noopener noreferrer"
+    <div v-else class="hot-empty" role="status">
+      {{ feedsLoading ? '正在加载榜单…' : offline ? '离线，暂无缓存榜单' : '暂无榜单数据' }}
+      <button v-if="!offline && !feedsLoading" @click="refreshFeeds">重新加载</button>
+      <a v-if="!offline" :href="current.url" target="_blank" rel="noopener noreferrer"
         >查看{{ current.name }}热榜 ↗</a
       >
     </div>
@@ -119,10 +128,13 @@ const hot = (value: number | undefined) => (value ? `${(value / 10000).toFixed(1
     v-else-if="item.name_en === 'weather'"
     class="widget weather-widget"
     :title="weatherTitle"
-    @click="emit('activate')"
+    @click="openWeather"
   >
     <template v-if="cityWeather && today">
-      <div class="weather-city">{{ cityLabel(cityWeather) }} <LocateFixed :size="12" /></div>
+      <div class="weather-city">
+        {{ cityLabel(cityWeather) }} <LocateFixed :size="12" />
+        <span v-if="offline || isStale(weather?.updatedAt)">{{ offline ? '离线' : '数据较旧' }} · {{ updatedLabel(weather?.updatedAt) }}</span>
+      </div>
       <div class="weather-now">
         <strong>{{ Math.round(cityWeather.current.temp) }}°</strong>
         <div class="weather-high">
@@ -140,8 +152,13 @@ const hot = (value: number | undefined) => (value ? `${(value / 10000).toFixed(1
         </div>
       </div>
     </template>
+    <div v-else-if="cityWeather" class="weather-empty">
+      <strong>{{ cityLabel(cityWeather) }}</strong>
+      <span>{{ forecast.length ? '暂无今天的预报' : '预报已过期' }} · {{ updatedLabel(weather?.updatedAt) }} 更新</span>
+      <span>{{ offline ? '联网后自动刷新' : '查看天气详情' }}</span>
+    </div>
     <div v-else class="weather-empty">
-      {{ weather || liveFailed ? '暂时无法获取天气' : '正在加载天气…' }}
+      {{ weatherLoading ? '正在加载天气…' : offline ? '离线，暂无缓存天气' : '暂时无法获取天气，点击重试' }}
     </div>
   </button>
   <button
