@@ -1,0 +1,18 @@
+[Unit]
+Description=Sync verified zTab static files from GitHub Pages
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=nginx
+Group=nginx
+StateDirectory=ztab-sync
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /usr/local/lib/ztab/sync-ctab.py pull /var/www/ctab --state /var/lib/ztab-sync
+TimeoutStartSec=4min
+ProtectSystem=strict
+ReadWritePaths=/var/www/ctab
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true

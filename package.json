@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "check:announcements": "node scripts/announcements.mjs validate",
+    "check:release": "npm run build && python3 scripts/sync-ctab.py manifest dist && python3 scripts/sync-ctab.py check dist",
     "build": "node scripts/announcements.mjs validate && vue-tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1"
   },

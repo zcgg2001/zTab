@@ -34,8 +34,8 @@ jobs:
         run: node scripts/update-live-data.mjs
       - name: Configure Pages
         uses: actions/configure-pages@v6
-      - name: Build site
-        run: npm run build
+      - name: Build and check Pages and ctab releases
+        run: npm run check:release
       - name: Upload site
         uses: actions/upload-pages-artifact@v5
         with:
